@@ -155,6 +155,10 @@ const fr = {
   lastSession: "Dernière session",
   shortcutFailed: "Page Steam non créée : {error}",
   playFailed: "Lancement impossible : page Steam introuvable.",
+  codModeTitle: "{name} : mode de jeu",
+  codModeHelp: "Hors ligne (LAN) : sans compte. En ligne : Plutonium demande de se connecter à son compte la première fois (sa fenêtre s'ouvre).",
+  codOffline: "hors ligne (LAN)",
+  codOnline: "en ligne",
   error: "Erreur : {error}",
 
   // Système → FarfaLauncher
@@ -568,6 +572,10 @@ const en: Record<CatKey, string> = {
   lastSession: "Last session",
   shortcutFailed: "Steam page not created: {error}",
   playFailed: "Cannot launch: Steam page not found.",
+  codModeTitle: "{name}: game mode",
+  codModeHelp: "Offline (LAN): no account. Online: Plutonium asks you to sign in to your account the first time (its window opens).",
+  codOffline: "offline (LAN)",
+  codOnline: "online",
   error: "Error: {error}",
 
   settingsItem: "FarfaLauncher",

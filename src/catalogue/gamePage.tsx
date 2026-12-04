@@ -11,6 +11,7 @@ import type { PanelDef, TabView } from "../launcher/tabView";
 import { ct, type CatKey } from "./i18n";
 import { lang, t } from "../launcher/i18n";
 import { shortcutGameId } from "./shortcuts";
+import { prepareLaunch } from "./codMode";
 import { CatBoxArt, hasBox } from "./boxArt";
 import {
   activateReportRow,
@@ -157,11 +158,14 @@ function playGame(cat: CatState, romId: number) {
   const game = getGame(appid);
   if (game) launchGame(game);
   else {
-    try {
-      SteamClient.Apps.RunGame(shortcutGameId(appid), "", -1, 100);
-    } catch {
-      toaster.toast({ title: "NieRDeck", body: ct("playFailed") });
-    }
+    void prepareLaunch(appid, fullDetails(cat, romId)?.game?.name ?? "").then((go) => {
+      if (!go) return;
+      try {
+        SteamClient.Apps.RunGame(shortcutGameId(appid), "", -1, 100);
+      } catch {
+        toaster.toast({ title: "NieRDeck", body: ct("playFailed") });
+      }
+    });
   }
 }
 

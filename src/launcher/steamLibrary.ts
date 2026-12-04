@@ -7,6 +7,7 @@ import { toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 import { locale, t } from "./i18n";
 import { endLaunchScreen, startLaunchScreen } from "./LaunchScreen";
+import { prepareLaunch } from "../catalogue/codMode";
 
 declare const collectionStore: any;
 declare const appStore: any;
@@ -383,6 +384,11 @@ export function openGamePage(game: SteamGame) {
 
 /** Lance un jeu installé (l'installation passe par la page Steam d'origine). */
 export function launchGame(game: SteamGame) {
+  // Call of Duty du Catalogue : le mode de jeu d'abord (rien n'est lancé si le joueur annule).
+  void prepareLaunch(game.appid, game.name).then((go) => go && runGame(game));
+}
+
+function runGame(game: SteamGame) {
   try {
     // Écran « Lancement en cours » jusqu'au démarrage : il cache l'attente et la transition de Steam.
     startLaunchScreen(game.appid, game.gameid, game.name);

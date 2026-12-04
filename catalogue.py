@@ -26,7 +26,7 @@ import decky
 CLI_NAME = "FarfaLauncherDeck-linux-x86_64"
 LAUNCHER_REPO = "Farfaboulette7/FarfaLauncher"
 # Commandes de lecture appelables directement par l'interface.
-READ_COMMANDS = {"info", "consoles", "jeux", "recherche", "installes", "jeu", "executables", "synchroniser", "historique",
+READ_COMMANDS = {"info", "consoles", "jeux", "recherche", "installes", "jeu", "executables", "modes", "synchroniser", "historique",
                  "resultat", "reveil", "favoris", "fiche", "succes", "compte-ra", "commandes",
                  "rapport-fichiers", "mes-rapports", "support", "avis", "signalements", "mes-demandes",
                  "amis", "stats", "classement"}
