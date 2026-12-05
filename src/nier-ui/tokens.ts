@@ -17,6 +17,9 @@ ${selector} {
   --nier-low: #57544a;           /* encre : texte, remplissage sélection */
   --nier-ink: #48463d;           /* pictogrammes (curseur, ornements) */
   --nier-alert: #cd664d;         /* rouge/orange d'alerte */
+  /* Texte atténué et texte d'alerte : --nier-mid et --nier-alert ne passent pas 4,5:1. */
+  --nier-text-dim: #5a5749;
+  --nier-alert-text: #8b3e2c;
 
   --nier-high-trans: rgba(218, 212, 187, 0.8);
   --nier-low-trans: rgba(87, 84, 74, 0.6);
@@ -58,7 +61,7 @@ export const NIER_TOKENS_CSS = `${nierTokensCss(".nier-root")}
 /* Thème sombre (inversion high/low, cf. dark.scss) */
 .nier-root[data-nier-theme="dark"] {
   --nier-high: #57544a;
-  --nier-high-mid: #6b675b;
+  --nier-high-mid: #5f5b50;
   --nier-low: #dad4bb;
   --nier-ink: #dad4bb;
   --nier-high-trans: rgba(87, 84, 74, 0.6);
@@ -68,6 +71,8 @@ export const NIER_TOKENS_CSS = `${nierTokensCss(".nier-root")}
   --nier-surface: #4a473e;
   --nier-shadow: #2c2a24;
   --nier-text: #dad4bb;
+  --nier-text-dim: #c9c3a8;
+  --nier-alert-text: #f0a58f;
   --nier-vignette: rgba(0, 0, 0, 0.5);
 }
 `;

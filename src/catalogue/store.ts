@@ -167,7 +167,10 @@ function applyQueue(q: QueueEntry[]) {
   queue = q;
   const progress = { ...state.progress };
   for (const e of q) {
-    if (e.running) progress[e.romId] ??= { phase: "prepare", done: 0, total: 0 };
+    if (e.running) {
+      const p = progress[e.romId];
+      if (!p || (!e.paused && (p.phase === "queued" || p.phase === "paused"))) progress[e.romId] = { phase: "prepare", done: 0, total: 0 };
+    }
     else progress[e.romId] = { ...(progress[e.romId] ?? { done: 0, total: 0 }), phase: e.paused ? "paused" : "queued" };
   }
   // Sorti de la file sans fin annoncée (annulé avant de commencer) : plus rien à afficher.
@@ -356,8 +359,19 @@ async function installFinished(r: CliResult<any> & { romId: number }) {
   void refreshStatus();
 }
 
-/** Page Steam du jeu (raccourci « jouer <id> » avec les visuels de RomM). */
-export async function ensureShortcut(romId: number, force = false) {
+const pendingShortcuts = new Map<number, Promise<void>>();
+
+/** Page Steam du jeu (raccourci « jouer <id> » avec les visuels de RomM). Un appel déjà en
+ * cours pour ce jeu est rendu tel quel : sinon deux appuis rapprochés créent deux raccourcis. */
+export function ensureShortcut(romId: number, force = false): Promise<void> {
+  const pending = pendingShortcuts.get(romId);
+  if (pending) return pending;
+  const p = makeShortcut(romId, force).finally(() => pendingShortcuts.delete(romId));
+  pendingShortcuts.set(romId, p);
+  return p;
+}
+
+async function makeShortcut(romId: number, force: boolean) {
   const cliPath = state.status?.cliPath;
   if (!cliPath) return;
   try {

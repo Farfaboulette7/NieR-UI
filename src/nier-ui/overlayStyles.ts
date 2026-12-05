@@ -119,7 +119,7 @@ export const NIER_OVERLAY_CSS = `
   font-size: 16px;
   text-transform: uppercase;
   letter-spacing: var(--nier-tracking-title);
-  color: var(--nier-mid);
+  color: var(--nier-text-dim);
 }
 .nier-launch-title {
   margin: 6px 0 16px;

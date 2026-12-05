@@ -80,7 +80,7 @@ export const NIER_CHROME_CSS = `
   background-color: currentColor;
 }
 .nier-battery[data-low="true"] {
-  color: var(--nier-alert);
+  color: var(--nier-alert-text);
 }
 .nier-battery[data-charging="true"] .nier-battery-fill {
   animation: nier-charge 1.6s ease-in-out infinite;
@@ -170,7 +170,7 @@ export const NIER_CHROME_CSS = `
   min-width: 26px;
   height: 26px;
   padding: 0 6px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 400;
   letter-spacing: 0;
   background-color: var(--nier-low);
@@ -186,7 +186,7 @@ export const NIER_CHROME_CSS = `
 .nier-hint-glyph[data-shape="pill"] {
   border-radius: 13px;
   padding: 0 10px;
-  font-size: 12px;
+  font-size: 13px;
   letter-spacing: var(--nier-tracking-wide);
 }
 `;

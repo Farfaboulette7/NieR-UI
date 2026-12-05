@@ -104,7 +104,7 @@ npm install
 npm run build
 ```
 
-Pour une installation manuelle, copie `dist/`, `package.json`, `plugin.json` et `main.py` dans `~/homebrew/plugins/NieRDeck/` sur le Deck, puis redémarre Decky (`sudo systemctl restart plugin_loader`).
+Pour une installation manuelle, copie `dist/`, `package.json`, `plugin.json`, `main.py` et `catalogue.py` dans `~/homebrew/plugins/NieRDeck/` sur le Deck, puis redémarre Decky (`sudo systemctl restart plugin_loader`).
 
 ## Crédits
 

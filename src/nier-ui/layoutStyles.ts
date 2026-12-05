@@ -119,7 +119,7 @@ export const NIER_LAYOUT_CSS = `
   background-image: linear-gradient(var(--nier-low), var(--nier-low));
   background-repeat: no-repeat;
   background-size: 0% 100%;
-  color: var(--nier-low);
+  color: var(--nier-text);
   transition:
     background-size var(--nier-normal) var(--nier-ease),
     color var(--nier-fast) linear,
@@ -290,8 +290,10 @@ export const NIER_LAYOUT_CSS = `
   background-color: var(--nier-high-trans);
   box-shadow: var(--nier-drop) var(--nier-drop) 0 var(--nier-shadow);
 }
-.nier-menu-item[data-muted="true"]:not([aria-selected="true"]) {
-  opacity: 0.6;
+/* Jeu non installé : repère creux (une opacité rendrait le nom illisible). */
+.nier-menu-item[data-muted="true"] .nier-menu-item-mark {
+  background: none;
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 .nier-detail[data-focused="true"] {
   outline: calc(var(--nier-line) * 2) solid var(--nier-low);

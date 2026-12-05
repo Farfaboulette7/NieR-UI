@@ -123,7 +123,7 @@ export function UpdatesSection() {
   return (
     <PanelSection title={t("updates")}>
       <PanelSectionRow>
-        <div style={{ fontSize: 12, lineHeight: 1.5 }}>{summary}</div>
+        <div style={{ fontSize: 14, lineHeight: 1.5 }}>{summary}</div>
       </PanelSectionRow>
       {status?.available && (
         <PanelSectionRow>
@@ -139,7 +139,7 @@ export function UpdatesSection() {
       </PanelSectionRow>
       {message && (
         <PanelSectionRow>
-          <div style={{ fontSize: 12 }}>{message}</div>
+          <div style={{ fontSize: 14 }}>{message}</div>
         </PanelSectionRow>
       )}
     </PanelSection>

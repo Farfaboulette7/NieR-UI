@@ -17,7 +17,7 @@ const ART_WIDE = 3; // vignette horizontale (récents)
 /** Identifiant attendu par RunGame pour un raccourci. */
 export const shortcutGameId = (appid: number) => String((BigInt(appid) << 32n) | 0x02000000n);
 
-const shortcutExists = (appid: number) => {
+export const shortcutExists = (appid: number) => {
   try {
     return !!appStore?.GetAppOverviewByAppID?.(appid);
   } catch {

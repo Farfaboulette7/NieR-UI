@@ -33,7 +33,7 @@ READ_COMMANDS = {"info", "consoles", "jeux", "recherche", "installes", "jeu", "e
 WRITE_COMMANDS = {"desinstaller", "choisir", "deconnexion", "utiliser", "langue", "restaurer", "veille", "favori",
                   "plantage", "avis-supprimer", "presence", "presence-quitter", "hors-ligne", "stats-masquees"}
 # Commandes qui reçoivent un texte saisi par le joueur sur leur entrée standard.
-TEXT_COMMANDS = {"signaler", "repondre-rapport", "avis-publier", "rapports-vus"}
+TEXT_COMMANDS = {"signaler", "repondre-rapport", "avis-publier", "rapports-vus", "demander"}
 TIMEOUT = 180
 # Pages de livret rendues en PNG (pdftoppm, fourni par SteamOS), gardées au plus.
 MANUAL_PAGES_KEPT = 300
@@ -128,6 +128,8 @@ class Catalogue:
         # Sert un fichier local à l'interface (petit serveur HTTP de NieRDeck) ; renvoie son URL.
         self._register_file = register_file
         self._installs: dict = {}
+        # Moteurs orphelins vus en cours (voir _finish_orphans).
+        self._orphans_seen: set = set()
         self._queue: list = []
         self._load_queue()
         # Processus de chaque installation en cours (pour l'annuler).
@@ -190,7 +192,9 @@ class Catalogue:
             decky.logger.warning(f"file des téléchargements non écrite : {e}")
 
     def _running(self) -> set:
-        return set(self._installs.keys()) | set(_orphan_installs().keys())
+        orphans = set(_orphan_installs().keys())
+        self._orphans_seen |= orphans
+        return set(self._installs.keys()) | orphans
 
     def queue(self) -> list:
         """La file, dans l'ordre : le jeu en cours d'abord (`running`), puis ceux qui attendent."""
@@ -223,6 +227,7 @@ class Catalogue:
         """Lance le premier jeu de la file qui n'est pas en pause, si rien ne s'installe."""
         if self._running():
             return
+        await self._finish_orphans()
         nxt = next((q for q in self._queue if not q.get("paused")), None)
         if nxt is None:
             return
@@ -241,12 +246,10 @@ class Catalogue:
             paused = False
             try:
                 result = await run(args, on_line=progress, timeout=6 * 3600, on_proc=lambda p: self._procs.__setitem__(rom_id, p))
+                # En pause : pause() a déjà posé le drapeau (une reprise faite pendant l'arrêt
+                # du moteur l'a retiré, et le jeu repart alors au pump() ci-dessous).
                 paused = (result.get("data") or {}).get("status") == "paused"
-                if paused:
-                    for q in self._queue:
-                        if q["romId"] == rom_id:
-                            q["paused"] = True
-                else:
+                if not paused:
                     self._queue = [q for q in self._queue if q["romId"] != rom_id]
                     await decky.emit("catalogue_done", {"romId": rom_id, **result})
             finally:
@@ -256,6 +259,21 @@ class Catalogue:
                 await self.pump()
 
         self._installs[rom_id] = asyncio.get_running_loop().create_task(job())
+        await self._changed()
+
+    async def _finish_orphans(self):
+        """Installations lancées avant un redémarrage du plugin et terminées depuis : elles
+        quittent la file (sinon pump() les relancerait et tout serait retéléchargé)."""
+        done = [q for q in self._queue if q["romId"] in self._orphans_seen and not q.get("paused")]
+        self._orphans_seen.clear()
+        if not done:
+            return
+        res = await run(["installes"], timeout=60)
+        installed = {g.get("romId") for g in ((res.get("data") or {}).get("games") or [])}
+        for q in done:
+            self._queue = [x for x in self._queue if x["romId"] != q["romId"]]
+            ok = q["romId"] in installed
+            await decky.emit("catalogue_done", {"romId": q["romId"], "data": {}} if ok else {"romId": q["romId"], "error": "interrupted"})
         await self._changed()
 
     def _signal(self, rom_id: int, sig: int) -> bool:
@@ -507,9 +525,12 @@ class Catalogue:
             os.close(fd)
             try:
                 await _curl(["-fsSL", "-o", tmp, f"https://github.com/{LAUNCHER_REPO}/releases/download/{tag}/{CLI_NAME}"], timeout=600)
-            except Exception:
+            except Exception as e:
                 os.remove(tmp)
-                return {"error": "not_published", "message": f"Pas de {CLI_NAME} dans la version {tag}."}
+                # curl -f : « The requested URL returned error: 404 » quand le fichier manque.
+                if "404" in str(e):
+                    return {"error": "not_published", "message": f"Pas de {CLI_NAME} dans la version {tag}."}
+                raise
             os.chmod(tmp, os.stat(tmp).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
             # Remplacé d'un coup : un jeu lancé garde l'ancien fichier ouvert.
             os.replace(tmp, dest)

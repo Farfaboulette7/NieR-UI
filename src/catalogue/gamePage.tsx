@@ -10,7 +10,7 @@ import { openOriginalPage } from "../launcher/GamePage";
 import type { PanelDef, TabView } from "../launcher/tabView";
 import { ct, type CatKey } from "./i18n";
 import { lang, t } from "../launcher/i18n";
-import { shortcutGameId } from "./shortcuts";
+import { shortcutExists, shortcutGameId } from "./shortcuts";
 import { prepareLaunch } from "./codMode";
 import { CatBoxArt, hasBox } from "./boxArt";
 import {
@@ -148,11 +148,11 @@ function repoHost(url: string): string {
 
 // ───────────── Actions ─────────────
 
-function playGame(cat: CatState, romId: number) {
+function playGame(cat: CatState, romId: number, retried = false) {
   const appid = cat.shortcuts[String(romId)];
-  if (!appid) {
-    // Page Steam pas encore créée (installé avant le plugin…) : créée, puis lancée.
-    void ensureShortcut(romId).then(() => cat.shortcuts[String(romId)] && playGame(cat, romId));
+  if (!appid || (!retried && !shortcutExists(appid))) {
+    // Page Steam pas encore créée (installé avant le plugin…) ou supprimée dans Steam : créée, puis lancée.
+    void ensureShortcut(romId).then(() => cat.shortcuts[String(romId)] && playGame(cat, romId, true));
     return;
   }
   const game = getGame(appid);
@@ -300,7 +300,7 @@ function installDetail(cat: CatState, romId: number, row?: string): ReactNode {
   const sh = o.kind === "emulator" && typeof shaders === "object" ? shaders.shaders?.[o.id] : undefined;
   if (sh) {
     const last = sh.sessions[sh.sessions.length - 1]?.added ?? 0;
-    fields.push({ label: ct("fShaders"), value: `${sh.count.toLocaleString()}${sh.players.length > 1 ? ` · ${sh.players.length} joueurs` : ""} · +${last}` });
+    fields.push({ label: ct("fShaders"), value: `${sh.count.toLocaleString()}${sh.players.length > 1 ? ` · ${ct("shaderPlayers", { n: sh.players.length })}` : ""} · +${last}` });
   }
   const notes: string[] = [];
   if (!o.available) notes.push(ct("offerUnavailable", { name: o.name, systems: o.systems.map((s) => TARGETS[s] ?? s).join(", ") || "—" }));

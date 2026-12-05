@@ -29,6 +29,9 @@ jobs:
       - name: Vérifier les types
         run: npm run typecheck
 
+      - name: Tester la file des téléchargements
+        run: python3 tests/test_queue.py
+
       # Version de FarfaLauncher (package.json) : NieRDeck suit le numéro du launcher. Un autre
       # push sans nouvelle version du launcher donne X.Y.Z.1, X.Y.Z.2... Affichée dans Decky et
       # comparée par le bouton « Mettre à jour ».
@@ -60,7 +63,7 @@ jobs:
           cd package && zip -r ../NieRDeck.zip NieRDeck
 
       - name: Publier la release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2 (tag tiers épinglé par commit)
         with:
           tag_name: v${{ steps.version.outputs.version }}
           name: NieRDeck ${{ steps.version.outputs.version }}

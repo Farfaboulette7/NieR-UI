@@ -58,7 +58,7 @@ export const NIER_DETAIL_CSS = `
     transparent 0 6px,
     var(--nier-mid-trans) 6px 7px
   );
-  color: var(--nier-mid);
+  color: var(--nier-text-dim);
   font-size: 14px;
   letter-spacing: var(--nier-tracking-wide);
   text-transform: uppercase;
@@ -94,7 +94,7 @@ export const NIER_DETAIL_CSS = `
   border-bottom: var(--nier-line) solid var(--nier-mid-trans);
 }
 .nier-game-fields dt {
-  color: var(--nier-mid);
+  color: var(--nier-text-dim);
   letter-spacing: var(--nier-tracking-wide);
   padding-right: 32px;
 }
@@ -136,8 +136,9 @@ export const NIER_DETAIL_CSS = `
   padding: 6px 10px;
   border-bottom: var(--nier-line) solid var(--nier-mid-trans);
 }
-.nier-ach-item[data-achieved="false"] {
-  opacity: 0.55;
+.nier-ach-item[data-achieved="false"] .nier-ach-icon {
+  opacity: 0.4;
+  filter: grayscale(1);
 }
 .nier-ach-item[data-selected="true"] {
   opacity: 1;
@@ -181,15 +182,20 @@ export const NIER_DETAIL_CSS = `
 .nier-ach-name {
   font-size: 16px;
 }
+/* Petit texte secondaire : graisse normale, plus lisible à distance de console portable. */
+.nier-ach-desc,
+.nier-ach-note {
+  font-weight: 400;
+}
 .nier-ach-desc {
   white-space: pre-line;
   font-size: 14px;
-  color: var(--nier-mid);
+  color: var(--nier-text-dim);
 }
 .nier-ach-note {
   flex: none;
   font-size: 13px;
-  color: var(--nier-mid);
+  color: var(--nier-text-dim);
 }
 
 /* ---------- Jauge (volume) ---------- */
@@ -264,7 +270,7 @@ export const NIER_DETAIL_CSS = `
   margin: 18px 0 8px;
   font-size: 15px;
   letter-spacing: var(--nier-tracking-wide);
-  color: var(--nier-mid);
+  color: var(--nier-text-dim);
 }
 
 .nier-game-description {

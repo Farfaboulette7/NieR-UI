@@ -69,7 +69,7 @@ function pickMode(name: string, modes: ModeInfo[], last: Choice | null): Promise
       return (
         <ModalRoot closeModal={closeModal} onCancel={() => finish(null)}>
           <div style={{ fontSize: 20, fontWeight: 600, marginBottom: 6 }}>{ct("codModeTitle", { name })}</div>
-          {modes.some((m) => m.plutonium) && <div style={{ fontSize: 13, opacity: 0.8, marginBottom: 12 }}>{ct("codModeHelp")}</div>}
+          {modes.some((m) => m.plutonium) && <div style={{ fontSize: 15, marginBottom: 12 }}>{ct("codModeHelp")}</div>}
           <Focusable style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {options.map((o, i) => (
               <DialogButton

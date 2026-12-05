@@ -1,4 +1,5 @@
 import { Navigation, Router } from "@decky/ui";
+import { toaster } from "@decky/api";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NierGameDetail, NierHint, NierIntro, NierLayout, NierMeter, NierOptionList, NierSlideOver, NierStatus, type NierMenuItem, type NierOption } from "../nier-ui";
 import { currentTrackId, loadMedia, playSfx, playTrack, useMedia, useNowPlaying, type NowPlaying } from "./audio";
@@ -213,7 +214,7 @@ export function LauncherPage() {
   // ───── Contenu de l'onglet courant ─────
   let view: TabView;
   if (tabId === "steam" && steamSub === "library") {
-    view = gamesView(t("tabLibrary"), library.owned, library.error ?? t("noInstalledGames"), openGame);
+    view = gamesView(t("tabLibrary"), library.owned, library.error ?? t("noGames"), openGame);
     view.menuTitle = t("libraryCount", { installed: library.installed.length, total: library.owned.length });
   } else if (tabId === "recent") {
     view = recentView(library.recent, library.error ?? t("noRecentGames"), openGame, cat.shortcuts);
@@ -610,18 +611,22 @@ const TOGGLES: { id: "replaceHome" | "replaceGamePage" | "themeSteamMenus"; labe
 interface UpdateState {
   status: UpdateStatus | null;
   checking: boolean;
+  error: string | null;
   check: () => Promise<void>;
 }
 
 function useUpdateStatus(enabled: boolean): UpdateState {
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const check = async () => {
     setChecking(true);
+    setError(null);
     try {
       setStatus(await getUpdateStatus());
     } catch (e) {
       console.error("[NieRDeck] vérification des mises à jour", e);
+      setError(String(e));
     } finally {
       setChecking(false);
     }
@@ -629,7 +634,7 @@ function useUpdateStatus(enabled: boolean): UpdateState {
   useEffect(() => {
     if (enabled && !status && !checking) void check();
   }, [enabled]);
-  return { status, checking, check };
+  return { status, checking, error, check };
 }
 
 
@@ -668,7 +673,8 @@ const trackLabel = (x: { number: number | null; title: string }) => `${x.number 
 /** Onglet Musique : réglages en tête de liste, puis les morceaux (A en joue un). */
 function musicView(settings: NierSettings, media: Media, now: NowPlaying): TabView {
   const tracks = media?.music ?? [];
-  const noMusic = t("noMusic", { dir: media?.musicDir ?? "~/Music/NieRDeck" });
+  // media vaut null tant que le backend n'a pas répondu : « chargement », pas « aucune musique ».
+  const noMusic = media ? t("noMusic", { dir: media.musicDir ?? "~/Music/NieRDeck" }) : ct("loading");
   const playing = now.track;
   const items: NierMenuItem[] = [
     { id: "music", label: t("backgroundMusic"), badge: settings.musicEnabled ? t("on") : t("off") },
@@ -676,7 +682,9 @@ function musicView(settings: NierSettings, media: Media, now: NowPlaying): TabVi
     { id: "musicVolume", label: t("musicVolume"), badge: settings.musicVolume ? `${settings.musicVolume} %` : t("muted") },
     ...(tracks.length
       ? tracks.map((x) => ({ id: `t:${x.id}`, label: trackLabel(x), badge: playing?.id === x.id ? (now.playing ? "▶" : "Ⅱ") : undefined }))
-      : [{ id: "reload", label: t("reloadMusic") }]),
+      : media
+        ? [{ id: "reload", label: t("reloadMusic") }]
+        : []),
   ];
   const progress = () => {
     const pct = now.duration ? Math.round((now.position / now.duration) * 100) : 0;
@@ -864,7 +872,15 @@ function systemView(
                 { label: t("installedVersion"), value: status?.current ?? "…" },
                 { label: t("latestVersion"), value: updates.checking ? t("checking") : (status?.latest ?? "—") },
               ]}
-              description={status?.error ? t("githubError", { error: status.error }) : status?.available ? t("updateAvailable") : t("upToDate")}
+              description={
+                updates.error
+                  ? t("updateCheckFailed", { error: updates.error })
+                  : status?.error
+                    ? t("githubError", { error: status.error })
+                    : status?.available
+                      ? t("updateAvailable")
+                      : t("upToDate")
+              }
             />
           ),
         };
@@ -890,7 +906,10 @@ function systemView(
     activate: (id) => {
       if (id === "updates") {
         playSfx("confirm");
-        if (status?.available) installUpdate(status).catch((e) => console.error("[NieRDeck] mise à jour", e));
+        if (status?.available)
+          installUpdate(status)
+            .then(() => toaster.toast({ title: "NieRDeck", body: t("updateConfirmInDecky") }))
+            .catch((e) => toaster.toast({ title: "NieRDeck", body: t("updateInstallFailed", { error: String(e) }) }));
         else void updates.check();
       }
     },

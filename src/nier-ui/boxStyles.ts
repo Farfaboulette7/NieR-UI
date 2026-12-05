@@ -102,7 +102,7 @@ export const NIER_BOX_CSS = `
   inset: 0;
   display: grid;
   place-items: center;
-  color: var(--nier-mid);
+  color: var(--nier-text-dim);
   letter-spacing: 0.3em;
 }
 /* Cadre d'une boîte : plus haut qu'une bannière, sans fond flou. */
