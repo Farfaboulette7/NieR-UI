@@ -1,5 +1,6 @@
 // Éléments repris des barres Steam (heure, batterie, Wi-Fi, Bluetooth, aides de boutons),
 // redessinés au style YoRHa. Purement visuels : l'hôte fournit les valeurs.
+import type { ReactNode } from "react";
 
 export interface NierBattery {
   /** 0 à 1 */
@@ -80,9 +81,17 @@ export function NierStatus({
   );
 }
 
-export type NierButton = "A" | "B" | "X" | "Y" | "L1" | "R1" | "L2" | "R2" | "STEAM" | "QAM" | "UPDOWN" | "LEFTRIGHT";
+export type NierButton = "A" | "B" | "X" | "Y" | "L1" | "R1" | "L2" | "R2" | "STEAM" | "QAM" | "VIEW" | "UPDOWN" | "LEFTRIGHT";
 
-const GLYPH: Record<NierButton, string> = {
+/** ⧉ (View) : deux carrés décalés comme sur le Deck ; le caractère Unicode manque à la police NieR. */
+const VIEW_ICON = (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+    <rect x="1" y="1" width="8" height="8" />
+    <rect x="5" y="5" width="8" height="8" fill="var(--nier-low)" />
+  </svg>
+);
+
+const GLYPH: Record<NierButton, ReactNode> = {
   A: "A",
   B: "B",
   X: "X",
@@ -93,6 +102,7 @@ const GLYPH: Record<NierButton, string> = {
   R2: "R2",
   STEAM: "STEAM",
   QAM: "···",
+  VIEW: VIEW_ICON,
   UPDOWN: "↕",
   LEFTRIGHT: "↔",
 };
@@ -108,6 +118,7 @@ const SHAPE: Record<NierButton, "round" | "bumper" | "pill"> = {
   R2: "bumper",
   STEAM: "pill",
   QAM: "pill",
+  VIEW: "round",
   UPDOWN: "round",
   LEFTRIGHT: "round",
 };

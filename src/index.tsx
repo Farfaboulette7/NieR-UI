@@ -3,9 +3,11 @@ import { definePlugin, routerHook } from "@decky/api";
 import { useEffect, useRef, useState } from "react";
 import { stopMusic } from "./launcher/audio";
 import { LaunchScreen } from "./launcher/LaunchScreen";
-import { refreshLocalIndex } from "./launcher/steamLibrary";
 import { GamePageSwitch } from "./launcher/GamePage";
 import { HomeSwitch } from "./launcher/HomeSwitch";
+import { LauncherPage } from "./launcher/LauncherPage";
+import { NIER_ROUTE } from "./launcher/launcherState";
+import { NierIcon, setFarfaMenuEntry } from "./launcher/steamMainMenu";
 import { getSettings, loadSettings, onSettingsChange, updateSettings, useSettings } from "./launcher/settings";
 import { LANGS, t } from "./launcher/i18n";
 import { notifyIfUpdateAvailable, UpdatesSection } from "./launcher/Updates";
@@ -16,12 +18,6 @@ import { bindPresence } from "./catalogue/social";
 
 const HOME_ROUTE = "/library/home";
 const GAME_ROUTE = "/library/app/:appid";
-
-const NierIcon = () => (
-  <svg width="1em" height="1em" viewBox="0 0 24 24" fill="currentColor">
-    <path d="M2 12 8 6l14 6-14 6Zm6-1.4a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8Z" />
-  </svg>
-);
 
 /** Liste des fenêtres habillées, rafraîchie tant que le panneau est ouvert. */
 function useThemedWindows(): string {
@@ -43,24 +39,6 @@ function QuickAccessPanel() {
     <>
     <PanelSection>
       <div ref={anchor} style={{ display: "none" }} />
-      <PanelSectionRow>
-        <ToggleField
-          label={t("replaceHome")}
-          description={t("replaceHomeDesc")}
-          checked={settings.replaceHome}
-          disabled={!loaded}
-          onChange={(on) => updateSettings({ replaceHome: on })}
-        />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ToggleField
-          label={t("replaceGamePage")}
-          description={t("replaceGamePageDesc")}
-          checked={settings.replaceGamePage}
-          disabled={!loaded}
-          onChange={(on) => updateSettings({ replaceGamePage: on })}
-        />
-      </PanelSectionRow>
       <PanelSectionRow>
         <ToggleField
           label={t("themeSteam")}
@@ -99,7 +77,6 @@ export default definePlugin(() => {
   };
   const stopSync = onSettingsChange(syncMenuTheme);
   void loadSettings();
-  refreshLocalIndex(true);
   // Catalogue FarfaLauncher : état du moteur et installations en cours.
   const unbindCatalogue = bindCatalogueEvents();
   // Sauvegardes des jeux du Catalogue : fermeture, mise en veille, réveil.
@@ -110,10 +87,13 @@ export default definePlugin(() => {
   // Laisse Steam finir de démarrer avant d'interroger GitHub.
   const updateTimer = setTimeout(() => void notifyIfUpdateAvailable(), 15_000);
 
-  // L'accueil Steam est enveloppé dans HomeSwitch, qui choisit selon le réglage.
   // Écran de lancement d'un jeu, par-dessus toutes les pages Steam.
   routerHook.addGlobalComponent("NieRDeckLaunch", LaunchScreen);
+  // NieRDeck a sa page, ouverte par « Farfa project » dans le menu STEAM ; l'accueil reste celui de Steam.
+  routerHook.addRoute(NIER_ROUTE, () => <LauncherPage />, { exact: true });
+  setFarfaMenuEntry(true);
 
+  // Accueil Steam, laissé tel quel : ⧉ y ouvre NieRDeck.
   const homePatch = routerHook.addPatch(HOME_ROUTE, (props: any) => {
     try {
       const original = props.children;
@@ -124,7 +104,7 @@ export default definePlugin(() => {
     return props;
   });
 
-  // Même principe pour la page d'un jeu : GamePageSwitch choisit entre la page NieR et celle de Steam.
+  // Page d'un jeu : celle de Steam, sauf au lancement depuis NieRDeck (retour à NieRDeck).
   const gamePatch = routerHook.addPatch(GAME_ROUTE, (props: any) => {
     try {
       const original = props.children;
@@ -148,6 +128,8 @@ export default definePlugin(() => {
       clearTimeout(updateTimer);
       setSteamMenuTheme(false);
       stopMusic();
+      setFarfaMenuEntry(false);
+      routerHook.removeRoute(NIER_ROUTE);
       routerHook.removePatch(HOME_ROUTE, homePatch);
       routerHook.removePatch(GAME_ROUTE, gamePatch);
       routerHook.removeGlobalComponent("NieRDeckLaunch");

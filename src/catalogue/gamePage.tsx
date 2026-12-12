@@ -7,6 +7,7 @@ import { NierAchievementList, NierGameDetail, NierMeter, NierOptionList, NierPeo
 import { playSfx } from "../launcher/audio";
 import { formatLastPlayed, getGame, launchGame } from "../launcher/steamLibrary";
 import { openOriginalPage } from "../launcher/GamePage";
+import { markLaunchedFromNier } from "../launcher/launcherState";
 import type { PanelDef, TabView } from "../launcher/tabView";
 import { ct, type CatKey } from "./i18n";
 import { lang, t } from "../launcher/i18n";
@@ -82,7 +83,8 @@ export const fullDetails = (cat: CatState, romId: number): CatDetails | undefine
 
 export const isInstalled = (cat: CatState, romId: number, game?: CatGame) => {
   const d = fullDetails(cat, romId);
-  return d ? !!d.installed : !!game?.installed;
+  // Page pas encore chargée : un raccourci Steam du Catalogue veut dire installé.
+  return d ? !!d.installed : !!game?.installed || String(romId) in cat.shortcuts;
 };
 
 export function kindLabel(game: CatGame | undefined, d: CatDetails | undefined): string {
@@ -161,6 +163,7 @@ function playGame(cat: CatState, romId: number, retried = false) {
     void prepareLaunch(appid, fullDetails(cat, romId)?.game?.name ?? "").then((go) => {
       if (!go) return;
       try {
+        markLaunchedFromNier(appid);
         SteamClient.Apps.RunGame(shortcutGameId(appid), "", -1, 100);
       } catch {
         toaster.toast({ title: "NieRDeck", body: ct("playFailed") });
@@ -540,7 +543,8 @@ function pageItems(cat: CatState, romId: number, game?: CatGame): PageItem[] {
   const d = fullDetails(cat, romId);
   const sheet = cat.sheets[romId];
   const installed = isInstalled(cat, romId, game);
-  const items: PageItem[] = ["play", "info", "favorite", "install"];
+  // Serveur éteint : rien à installer ni à mettre à jour.
+  const items: PageItem[] = d?.offline ? ["play", "info", "favorite"] : ["play", "info", "favorite", "install"];
   if (cat.languages[romId]?.language) items.push("language");
   if (d?.installed?.executable) items.push("saves");
   // Succès : seulement pour un jeu qui en a (comme l'onglet du launcher).

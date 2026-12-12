@@ -394,7 +394,8 @@ export function registerSteamDocument(doc: Document | null | undefined) {
   if (doc) known.add(doc);
 }
 
-function steamDocuments(): Document[] {
+/** Documents des fenêtres de Steam (menu STEAM, accès rapide, fenêtre principale...). */
+export function steamDocuments(): Document[] {
   const docs = new Set<Document>();
   const add = (d: any) => {
     try {

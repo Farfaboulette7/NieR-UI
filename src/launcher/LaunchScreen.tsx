@@ -3,12 +3,29 @@
 // par-dessus tout, y compris quand Steam change de page au lancement, ce qui
 // cache sa transition et son attente. Pendant ce temps, les écrans NieRDeck
 // ignorent la manette (voir NierScreen) ; si le jeu tarde, B force son arrêt.
+// Jeu du Catalogue : l'écran montre aussi les étapes du moteur avant la partie
+// (téléchargement de Proton…), même lancé depuis Steam (alors seulement pendant une étape).
+import { callable } from "@decky/api";
 import { Router } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { NierHint, NierLaunchOverlay } from "../nier-ui";
-import { t } from "./i18n";
+import { formatSize, t } from "./i18n";
 
 declare const SteamClient: any;
+declare const appStore: any;
+
+/** Étape écrite par `jouer` dans `sessions/<id>.lancement.json` ; got/total en octets (0 : inconnu). */
+interface LaunchStep {
+  kind: string;
+  detail: string;
+  got: number;
+  total: number;
+  at: number;
+}
+
+const launchStep = callable<[romId: number], LaunchStep | null>("catalogue_launch_step");
+const STEP_POLL_MS = 1000;
+const STEP_STALE_MS = 120_000;
 
 interface Launch {
   appid: number;
@@ -16,6 +33,10 @@ interface Launch {
   gameid: string;
   name: string;
   startedAt: number;
+  /** Jeu du Catalogue : étapes du moteur suivies. */
+  romId?: number;
+  /** Lancé depuis Steam : l'écran ne paraît que pendant une étape du moteur. */
+  quiet?: boolean;
 }
 
 let current: Launch | null = null;
@@ -33,6 +54,44 @@ const FADE_MS = 400;
 export function startLaunchScreen(appid: number, gameid: string, name: string) {
   current = { appid, gameid, name, startedAt: Date.now() };
   emit();
+}
+
+/** Le jeu s'est fermé (ou n'a pas démarré) : plus rien à attendre. */
+export function endLaunchScreenFor(appid: number) {
+  if (current?.appid === appid) endLaunchScreen();
+}
+
+/** Un jeu du Catalogue démarre (depuis NieRDeck ou Steam) : ses étapes sont suivies. */
+export function followCatalogueLaunch(appid: number, romId: number) {
+  if (current?.appid === appid) current = { ...current, romId };
+  else {
+    const o = appStore?.GetAppOverviewByAppID?.(appid);
+    current = { appid, gameid: String(o?.m_gameid ?? o?.gameid ?? appid), name: o?.display_name ?? "", startedAt: Date.now(), romId, quiet: true };
+  }
+  emit();
+}
+
+function stepView(s: LaunchStep): { label: string; size?: string; progress?: number } {
+  const known = s.total > 0;
+  const size = known ? t("sizeOf", { got: formatSize(s.got), total: formatSize(s.total) }) : s.got > 0 ? formatSize(s.got) : undefined;
+  const download = (name: string) =>
+    known && s.got >= s.total ? { label: t("stepInstall", { name }) } : { label: t("stepDownload", { name }), size, progress: known ? s.got / s.total : undefined };
+  switch (s.kind) {
+    case "server":
+      return { label: t("stepServer") };
+    case "save":
+      return { label: t("stepSave") };
+    case "proton":
+      return download(s.detail || "Proton");
+    case "umu":
+      return download("umu");
+    case "prefix":
+      return { label: t("stepPrefix") };
+    case "client":
+      return { label: t("stepClient"), size, progress: known ? Math.min(1, s.got / s.total) : undefined };
+    default:
+      return { label: t("stepPrepare") };
+  }
 }
 
 export function endLaunchScreen() {
@@ -81,6 +140,7 @@ export function LaunchScreen() {
   const [closing, setClosing] = useState(false);
   const [slow, setSlow] = useState(false);
   const [doc, setDoc] = useState<Document>();
+  const [step, setStep] = useState<LaunchStep | null>(null);
 
   useEffect(() => {
     const l = () => setLaunch(current);
@@ -95,12 +155,39 @@ export function LaunchScreen() {
     if (!launch) return;
     setClosing(false);
     setSlow(false);
+    setStep(null);
     let startedAt = 0;
+    // Étape en cours du moteur, et combien de relevés de suite l'ont vue.
+    let live: LaunchStep | null = null;
+    let seen = 0;
+    let lastPoll = 0;
+    let polling = false;
+    const poll = (now: number) => {
+      if (launch.romId == null || polling || now - lastPoll < STEP_POLL_MS) return;
+      polling = true;
+      lastPoll = now;
+      launchStep(launch.romId)
+        .then((s) => {
+          // Ignorés : le fichier d'un `jouer` arrêté avant ce lancement, et une étape figée
+          // depuis 2 min (le moteur ne répond plus) pour ne pas couvrir Steam pour toujours.
+          live = s && s.at * 1000 >= launch.startedAt - 5000 && Date.now() - s.at * 1000 < STEP_STALE_MS ? s : null;
+          seen = live ? seen + 1 : 0;
+          // Lancé depuis Steam : rien pour une étape brève (moins de deux relevés).
+          if (live && (!launch.quiet || seen >= 2)) setStep(live);
+          else if (!live && !launch.quiet) setStep(null);
+        })
+        .catch(() => {})
+        .finally(() => (polling = false));
+    };
     const iv = setInterval(() => {
       const now = Date.now();
-      if (runningAppid() != null && !startedAt) startedAt = now;
-      setSlow(!startedAt && now - launch.startedAt >= CANCEL_AFTER_MS);
-      const done = (startedAt && now - startedAt > AFTER_START_MS) || now - launch.startedAt > GIVE_UP_MS || dialogOpen(doc);
+      poll(now);
+      // Le moteur prépare encore la partie : le jeu n'a pas démarré, même si Steam le dit lancé.
+      if (live) startedAt = 0;
+      else if (runningAppid() != null && !startedAt) startedAt = now;
+      setSlow(!launch.quiet && !startedAt && now - launch.startedAt >= CANCEL_AFTER_MS);
+      const finished = launch.quiet ? (seen > 0 || now - launch.startedAt > AFTER_START_MS) && !live : (startedAt && now - startedAt > AFTER_START_MS) || now - launch.startedAt > GIVE_UP_MS;
+      const done = (!live && finished) || dialogOpen(doc);
       if (done) {
         clearInterval(iv);
         setClosing(true);
@@ -110,7 +197,7 @@ export function LaunchScreen() {
     return () => clearInterval(iv);
   }, [launch, doc]);
 
-  if (!launch) return null;
+  if (!launch || (launch.quiet && !step)) return null;
   return (
     <div
       ref={(el) => {
@@ -123,6 +210,7 @@ export function LaunchScreen() {
         title={launch.name}
         closing={closing}
         hint={slow ? <NierHint button="B" label={t("forceQuit")} /> : undefined}
+        step={step ? stepView(step) : undefined}
       />
     </div>
   );

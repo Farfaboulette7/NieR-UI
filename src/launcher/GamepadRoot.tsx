@@ -3,7 +3,7 @@
 import { Focusable, GamepadButton, type GamepadEvent } from "@decky/ui";
 import { useMemo, useRef, type ReactNode } from "react";
 
-export type NierAction = "up" | "down" | "left" | "right" | "prevTab" | "nextTab" | "prevSub" | "nextSub" | "secondary" | "confirm" | "back" | "music" | "musicNext";
+export type NierAction = "up" | "down" | "left" | "right" | "prevTab" | "nextTab" | "prevSub" | "nextSub" | "secondary" | "confirm" | "back" | "music" | "musicNext" | "steamHome";
 
 /** Index suivant dans une liste : boucle si `wrap`, sinon s'arrête aux bords. */
 export const stepIndex = (index: number, delta: number, length: number, wrap: boolean) => {
@@ -34,6 +34,8 @@ const BUTTONS: Partial<Record<GamepadButton, NierAction>> = {
   [GamepadButton.TRIGGER_RIGHT]: "nextSub",
   // X : action secondaire de l'item (favori…).
   [GamepadButton.SECONDARY]: "secondary",
+  // ⧉ (View) : accueil Steam.
+  [GamepadButton.SELECT]: "steamHome",
 };
 
 /**

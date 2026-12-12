@@ -1,6 +1,7 @@
+import { Navigation } from "@decky/ui";
 import { useRef, type ReactNode } from "react";
 import { NierStage } from "../nier-ui";
-import { nextTrack, toggleMusicPause, useMusicPresence } from "./audio";
+import { nextTrack, playSfx, toggleMusicPause, useMusicPresence } from "./audio";
 import { cancelLaunchIfSlow, isLaunching } from "./LaunchScreen";
 import { GamepadRoot, type NierActionHandler } from "./GamepadRoot";
 import { useHiddenSteamChrome } from "./steamChrome";
@@ -29,6 +30,14 @@ export function NierScreen({ zIndex, onAction, children }: { zIndex: number; onA
           }
           if (action === "musicNext") {
             nextTrack();
+            return true;
+          }
+          // ⧉ : accueil Steam, sur tous les écrans NieRDeck.
+          if (action === "steamHome") {
+            if (!repeat) {
+              playSfx("confirm");
+              Navigation.Navigate("/library/home");
+            }
             return true;
           }
           return onAction(action, repeat);

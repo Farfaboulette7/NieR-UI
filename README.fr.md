@@ -6,19 +6,16 @@ Plugin [Decky Loader](https://decky.xyz) pour Steam Deck : un launcher de jeux p
 
 ## Fonctionnalités
 
-- **Launcher** à la place de l'accueil Steam, avec ces onglets (L1 / R1) :
-  - **Récents** : les 20 derniers jeux lancés ; leur provenance (Steam, FarfaLauncher ou autre raccourci) est en bas à droite de l'affiche.
-  - **Steam**, en deux sous-onglets (L2 / R2) :
-    - **Bibliothèque** : les jeux installés, avec le temps de jeu (jeux non-Steam compris), la dernière session et la taille ;
-    - **Collections** : tes collections Steam, favoris en tête.
+- **Launcher** des jeux hors Steam, ouvert par **Farfa project** dans le menu STEAM (sous Magasin). Steam reste tel quel : *Accueil* est l'accueil de Steam, et les jeux Steam restent dans Steam. Onglets (L1 / R1) :
+  - **Récents** : les 20 derniers jeux hors Steam lancés ; leur provenance (FarfaLauncher ou autre raccourci) est en bas à droite de l'affiche.
+  - **Hors Steam**, en deux sous-onglets (L2 / R2) :
+    - **Bibliothèque** : les jeux hors Steam de ce Deck, avec le temps de jeu, la dernière session et la taille ;
+    - **Collections** : tes collections Steam qui contiennent des jeux hors Steam, favoris en tête.
   - **Farfa project** : le catalogue du serveur RomM de FarfaLauncher (quand un serveur est réglé). Page de chaque jeu : succès RetroAchievements (avec ceux des amis), contrôles du jeu sur le Deck, livret lu en plein écran (L1 / R1 pages, L2 / R2 zoom), avis des joueurs et signalements, « Signaler un problème » (proposé aussi après un plantage). Entrées « Amis » (présence, avatars, « Apparaître hors ligne » ; NieRDeck ouvert, tes amis te voient en ligne), « Statistiques » (profils et classement), « Mes signalements » (discussion avec le support), « Mes demandes » (avec « Demander un jeu »), « Nouvelles versions » (notes du launcher) et « Téléchargements » (file des installations : pause, reprise, passer en premier ; elle survit à un redémarrage du plugin). Les plateformes sont regroupées sous « Jeux ». Système : limite de téléchargement (FarfaLauncher) et « Soutenir le projet ».
   - **Musique** : les musiques de fond (marche / arrêt, aléatoire, volume) et la liste des morceaux.
   - **Système** : les réglages du plugin (voir plus bas), dont le compte RetroAchievements (Système → FarfaLauncher).
-- **Page de jeu NieR** à la place de celle de Steam. Elle glisse depuis la droite par-dessus le launcher, et repart avec B :
-  - Jouer / Installer ;
-  - Informations (Magasin Steam) ;
-  - Succès ;
-  - Contacts qui ont le jeu ;
+- **Page de jeu NieR**, qui glisse depuis la droite par-dessus le launcher et repart avec B :
+  - Jouer ;
   - Collections : voir et modifier les collections Steam du jeu ;
   - Modifier les images, si le plugin Decky SteamGridDB est installé ;
   - accès à la page Steam d'origine.
@@ -71,19 +68,18 @@ Réglage dans **Système → FarfaLauncher** : *Installer / mettre à jour le mo
 | B | Retour |
 | Y | Pause / lecture de la musique |
 | Y (maintenu) | Morceau suivant |
+| ⧉ (View) | Accueil Steam ; ⧉ sur l'accueil Steam ouvre NieRDeck |
 | ← → | Régler un volume (Système) |
 
-Sur la page d'un jeu, A sur *Informations*, *Succès* ou *Contacts* donne la main à la zone de droite, où ↑ ↓ fait défiler. B rend la main au menu.
+Sur la page d'un jeu, A sur *Collections* donne la main à la liste de droite. B rend la main au menu.
 
 ## Réglages
 
-Tous activés par défaut, dans **Système** ou dans ··· → NieRDeck :
+Dans **Système** ou dans ··· → NieRDeck :
 
 | Réglage | Effet |
 |---|---|
-| Lancer au démarrage | NieRDeck remplace l'accueil Steam. |
-| Page de jeu NieR | La page NieR remplace la page d'un jeu Steam. |
-| Thème NieR de Steam | Couleurs YoRHA pour le menu STEAM, l'accès rapide et les boîtes de dialogue. |
+| Thème NieR de Steam | Activé par défaut : couleurs, police et style YoRHA pour le menu STEAM, l'accès rapide et les boîtes de dialogue. |
 | Langue | Français / English. Par défaut, la langue du Deck. |
 
 ## Organisation du projet

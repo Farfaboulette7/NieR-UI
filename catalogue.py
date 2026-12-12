@@ -481,6 +481,16 @@ class Catalogue:
         except Exception:
             return {}
 
+    def launch_step(self, rom_id: int) -> dict | None:
+        """Étape d'avant-partie écrite par `jouer` (téléchargement de Proton…), ou None."""
+        path = os.path.join(decky.DECKY_USER_HOME, ".config", "farfalauncherdeck", "sessions", f"{int(rom_id)}.lancement.json")
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.loads(f.read(4096))
+        except Exception:
+            return None
+        return data if isinstance(data, dict) else None
+
     def set_shortcut(self, rom_id: int, appid: int | None) -> dict:
         data = self.shortcuts()
         if appid:

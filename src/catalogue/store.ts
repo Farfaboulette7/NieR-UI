@@ -71,6 +71,8 @@ export interface CatDetails {
   installed: any | null;
   canInstall: boolean;
   installWith: "recomp" | "emulator" | "none";
+  /** Serveur éteint : page d'un jeu installé faite de ce que le Deck en sait. */
+  offline?: boolean;
 }
 
 export interface CatProgress {

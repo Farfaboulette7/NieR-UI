@@ -306,6 +306,9 @@ class Plugin:
     async def catalogue_shortcuts(self):
         return _catalogue.shortcuts()
 
+    async def catalogue_launch_step(self, rom_id: int):
+        return _catalogue.launch_step(int(rom_id))
+
     async def catalogue_set_shortcut(self, rom_id: int, appid: int = 0):
         return _catalogue.set_shortcut(int(rom_id), int(appid) or None)
 

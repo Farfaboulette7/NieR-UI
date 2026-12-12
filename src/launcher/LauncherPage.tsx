@@ -3,12 +3,12 @@ import { toaster } from "@decky/api";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NierGameDetail, NierHint, NierIntro, NierLayout, NierMeter, NierOptionList, NierSlideOver, NierStatus, type NierMenuItem, type NierOption } from "../nier-ui";
 import { currentTrackId, loadMedia, playSfx, playTrack, useMedia, useNowPlaying, type NowPlaying } from "./audio";
-import { MusicFooter, onMusicViewRequest, takeMusicViewRequest } from "./MusicFooter";
+import { MusicFooter } from "./MusicFooter";
 import { GamePanel, openOriginalPage } from "./GamePage";
 import { setupNierSounds, useSfxSetup } from "./sfxSetup";
 import { setAirplaneMode, setBluetooth, setBrightness, setWifi, useSteamSystem, useStorage, type SteamSystemState, type StorageDrive } from "./steamSystem";
 import { hasSteamGridDb } from "./collections";
-import { LANGS, t, type StringKey } from "./i18n";
+import { formatSize, LANGS, t, type StringKey } from "./i18n";
 import { launcherState } from "./launcherState";
 import { stepIndex, type NierAction, type NierActionHandler } from "./GamepadRoot";
 import { NierScreen } from "./NierScreen";
@@ -19,13 +19,11 @@ import { catalogueSettingsDetail, catalogueSettingsId, catalogueSettingsItem, ca
 import { ct } from "../catalogue/i18n";
 import { catalogueReady, loadDetails, loadSheet, manualState, setOpenGame, useCatalogue } from "../catalogue/store";
 import { gamePageView } from "../catalogue/gamePage";
-import { getSettings, updateSettings, useSettings, type NierSettings } from "./settings";
+import { updateSettings, useSettings, type NierSettings } from "./settings";
 import {
   formatLastPlayed,
   formatPlaytime,
-  formatSize,
   libraryDiagnostic,
-  openGamePage,
   useSteamLibrary,
   type SteamCollection,
   type SteamGame,
@@ -38,7 +36,7 @@ import { useBattery, useBluetooth, useClock, useWifi } from "./useSystemStatus";
 
 const TABS: { id: string; label: StringKey }[] = [
   { id: "recent", label: "tabRecent" },
-  // Bibliothèque et Collections réunies, en sous-onglets (L2 / R2).
+  // Jeux hors Steam (raccourcis) : Bibliothèque et Collections, en sous-onglets (L2 / R2).
   { id: "steam", label: "tabSteam" },
   // Les musiques de fond (sortie de Système), juste après Farfa project.
   { id: "music", label: "tabMusic" },
@@ -206,16 +204,14 @@ export function LauncherPage() {
       setOpenFarfaGame(romId);
       return;
     }
-    // Page NieR désactivée : on va sur la page Steam.
-    if (getSettings().replaceGamePage) setOverlay({ appid: game.appid, closing: false });
-    else openGamePage(game);
+    setOverlay({ appid: game.appid, closing: false });
   };
 
   // ───── Contenu de l'onglet courant ─────
   let view: TabView;
   if (tabId === "steam" && steamSub === "library") {
     view = gamesView(t("tabLibrary"), library.owned, library.error ?? t("noGames"), openGame);
-    view.menuTitle = t("libraryCount", { installed: library.installed.length, total: library.owned.length });
+    view.menuTitle = t("libraryCount", { total: library.owned.length });
   } else if (tabId === "recent") {
     view = recentView(library.recent, library.error ?? t("noRecentGames"), openGame, cat.shortcuts);
   } else if (tabId === "steam") {
@@ -262,10 +258,6 @@ export function LauncherPage() {
     const playing = currentTrackId();
     if (playing) setItems((remembered.items = { ...remembered.items, music: `t:${playing}` }));
   };
-  useEffect(() => {
-    if (takeMusicViewRequest()) showMusic();
-    return onMusicViewRequest(() => takeMusicViewRequest() && showMusic());
-  }, []);
 
   const onPanelAction = (action: NierAction, repeat: boolean): boolean => {
     if (!panelDef || panelRow === undefined || !current) return false;
@@ -392,6 +384,7 @@ export function LauncherPage() {
     <>
       <NierHint button="STEAM" label={t("menu")} />
       <NierHint button="QAM" label={t("quickAccess")} />
+      <NierHint button="VIEW" label={t("steamHome")} />
       <MusicFooter onClick={showMusic} />
     </>
   );
@@ -602,9 +595,7 @@ function collectionsView(collections: SteamCollection[], open: (id: string) => v
 
 // ───────────── Système : réglages de l'extension ─────────────
 
-const TOGGLES: { id: "replaceHome" | "replaceGamePage" | "themeSteamMenus"; label: StringKey; description: StringKey }[] = [
-  { id: "replaceHome", label: "replaceHome", description: "replaceHomeDesc" },
-  { id: "replaceGamePage", label: "replaceGamePage", description: "replaceGamePageDesc" },
+const TOGGLES: { id: "themeSteamMenus"; label: StringKey; description: StringKey }[] = [
   { id: "themeSteamMenus", label: "themeSteam", description: "themeSteamDesc" },
 ];
 
@@ -892,7 +883,6 @@ function systemView(
           <NierGameDetail
             art={false}
             fields={[
-              { label: t("diagSteamGames"), value: d.steam },
               { label: t("diagShortcuts"), value: d.shortcuts },
               { label: "Audio Loader", value: sfxSetup.loaderInstalled ? t("yes") : t("no") },
               { label: t("sfxShort"), value: media?.sfxPack ?? t("no") },

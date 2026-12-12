@@ -10,6 +10,7 @@ import { ct, type CatKey } from "./i18n";
 import type { CliResult } from "./store";
 import { proposeCrashReport } from "./community";
 import { presenceNow } from "./social";
+import { endLaunchScreenFor, followCatalogueLaunch } from "../launcher/LaunchScreen";
 
 declare const SteamClient: any;
 
@@ -80,9 +81,13 @@ async function onLifetime(n: any) {
   if (!appid) return;
   if (n.bRunning) {
     const romId = await romOf(appid);
-    if (romId != null) running.set(appid, { romId, since: now() });
+    if (romId != null) {
+      running.set(appid, { romId, since: now() });
+      followCatalogueLaunch(appid, romId);
+    }
     return;
   }
+  endLaunchScreenFor(appid);
   // Plugin rechargé pendant la partie : le jeu est retrouvé à sa fermeture.
   const known = running.get(appid);
   running.delete(appid);

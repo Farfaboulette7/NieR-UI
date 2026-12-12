@@ -15,9 +15,10 @@ const fr = {
   back: "Retour",
   menu: "Menu",
   quickAccess: "Accès rapide",
+  steamHome: "Accueil Steam",
   tabs: "Onglets",
   subTabs: "Sous-onglets",
-  tabSteam: "Steam",
+  tabSteam: "Hors Steam",
   tabMusic: "Musique",
   reloadMusic: "Relire le dossier des musiques",
   musicToggleHelp: "Musique de fond du launcher : A l'allume ou la coupe.",
@@ -45,9 +46,9 @@ const fr = {
 
   // Listes de jeux
   installedGames: "Jeux installés",
-  libraryCount: "{installed} installés · {total} jeux",
+  libraryCount: "Jeux hors Steam · {total}",
   noInstalledGames: "Aucun jeu installé.",
-  noGames: "Aucun jeu dans la bibliothèque.",
+  noGames: "Aucun jeu hors Steam sur le Deck.",
   recentlyPlayed: "Joués récemment",
   noRecentGames: "Aucune session de jeu récente.",
   emptyCollection: "Collection vide.",
@@ -77,17 +78,12 @@ const fr = {
   megabytes: "{n} Mo",
 
   // Page de jeu (Magasin Steam)
-  release: "Sortie",
   free: "Gratuit",
   comingSoon: "À venir",
   steamAccountMissing: "Compte Steam introuvable.",
 
   // Système
   settings: "Paramètres",
-  replaceHome: "Lancer au démarrage",
-  replaceHomeDesc: "Affiche NieRDeck à la place de l'accueil Steam, dès le démarrage du mode Gaming. Désactivé, l'accueil Steam revient.",
-  replaceGamePage: "Page de jeu NieR",
-  replaceGamePageDesc: "Remplace la page d'un jeu Steam par la page NieR (Jouer, Informations, Succès, Contacts).",
   themeSteam: "Thème NieR de Steam",
   themeSteamDesc: "Habille le menu STEAM, l'accès rapide, les boîtes de dialogue et les pages de jeu aux couleurs YoRHA.",
   themedWindows: "Fenêtres habillées : {list}",
@@ -142,7 +138,6 @@ const fr = {
   steamSettingsHelp: "A : régler le Wi-Fi, le Bluetooth, le mode avion ou la luminosité (← →).",
   diagnostic: "Diagnostic",
   diagnosticDesc: "Ce que NieRDeck lit de Steam et de Decky. Utile pour signaler un problème.",
-  diagSteamGames: "Jeux Steam sur le Deck",
   diagShortcuts: "Raccourcis du Deck",
   diagRemote: "d'un autre PC, ignorés",
   steamSettingsDesc: "Ouvre les paramètres du Steam Deck : réseau, affichage, son, contrôleur…",
@@ -163,6 +158,14 @@ const fr = {
   // Lancement
   launchingHeading: "Lancement en cours",
   forceQuit: "Forcer l'arrêt du jeu",
+  stepServer: "Connexion au serveur…",
+  stepSave: "Vérification de la sauvegarde…",
+  stepPrepare: "Préparation du jeu…",
+  stepDownload: "Téléchargement de {name}",
+  stepInstall: "Installation de {name}…",
+  stepPrefix: "Préparation de Windows pour ce jeu…",
+  stepClient: "Mise à jour du client du jeu",
+  sizeOf: "{got} / {total}",
   launching: "Lancement : {name}",
   launchFailed: "Impossible de lancer {name}.",
 
@@ -178,30 +181,11 @@ const fr = {
   editArtworkDesc: "Ouvre SteamGridDB pour choisir la jaquette, la bannière, le logo et l'icône de ce jeu.",
   play: "Jouer",
   launch: "Lancer",
-  information: "Informations",
   achievements: "Succès",
-  contacts: "Contacts",
   steamPage: "Page Steam d'origine",
   browse: "Parcourir",
-  nonSteamNoStore: "Jeu non-Steam : pas de fiche du Magasin.",
-  storeLoading: "Chargement de la fiche du Magasin…",
-  storeUnavailable: "Fiche du Magasin indisponible (hors ligne ou jeu retiré).",
-  genres: "Genres",
-  developer: "Développeur",
-  publisher: "Éditeur",
-  locked: "Verrouillé",
-  achievementsLoading: "Chargement des succès…",
-  noAchievements: "Ce jeu n'a pas de succès.",
-  progress: "Progression",
-  friendsOwn: "{n} contact a ce jeu",
-  friendsOwnPlural: "{n} contacts ont ce jeu",
-  friendsPlaying: " · {n} en train d'y jouer",
-  playingThis: "Joue à ce jeu en ce moment",
-  playingOther: "Joue à {game}",
   online: "En ligne",
   offline: "Hors ligne",
-  friendsLoading: "Recherche des contacts…",
-  noFriends: "Aucun de tes contacts n'a ce jeu.",
   steamPageDesc: "Ouvre la page Steam habituelle de ce jeu : activité, contenu perso, communauté, propriétés. Elle reste habillée au style NieR.",
 };
 
@@ -212,9 +196,10 @@ const en: Record<StringKey, string> = {
   back: "Back",
   menu: "Menu",
   quickAccess: "Quick access",
+  steamHome: "Steam home",
   tabs: "Tabs",
   subTabs: "Sub-tabs",
-  tabSteam: "Steam",
+  tabSteam: "Non-Steam",
   tabMusic: "Music",
   reloadMusic: "Rescan the music folder",
   musicToggleHelp: "Launcher background music: A turns it on or off.",
@@ -240,9 +225,9 @@ const en: Record<StringKey, string> = {
   tabSystem: "System",
 
   installedGames: "Installed games",
-  libraryCount: "{installed} installed · {total} games",
+  libraryCount: "Non-Steam games · {total}",
   noInstalledGames: "No installed games.",
-  noGames: "No games in your library.",
+  noGames: "No non-Steam games on the Deck.",
   recentlyPlayed: "Recently played",
   noRecentGames: "No recent play sessions.",
   emptyCollection: "Empty collection.",
@@ -270,16 +255,11 @@ const en: Record<StringKey, string> = {
   gigabytes: "{n} GB",
   megabytes: "{n} MB",
 
-  release: "Release",
   free: "Free",
   comingSoon: "Coming soon",
   steamAccountMissing: "Steam account not found.",
 
   settings: "Settings",
-  replaceHome: "Launch at startup",
-  replaceHomeDesc: "Shows NieRDeck instead of the Steam home screen, as soon as Gaming mode starts. Turned off, the Steam home screen comes back.",
-  replaceGamePage: "NieR game page",
-  replaceGamePageDesc: "Replaces a Steam game page with the NieR page (Play, Information, Achievements, Friends).",
   themeSteam: "NieR theme for Steam",
   themeSteamDesc: "Dresses the STEAM menu, quick access menu, dialogs and game pages in YoRHA colors.",
   themedWindows: "Themed windows: {list}",
@@ -334,7 +314,6 @@ const en: Record<StringKey, string> = {
   steamSettingsHelp: "A: change Wi-Fi, Bluetooth, airplane mode or brightness (← →).",
   diagnostic: "Diagnostics",
   diagnosticDesc: "What NieRDeck reads from Steam and Decky. Useful to report a problem.",
-  diagSteamGames: "Steam games on the Deck",
   diagShortcuts: "Deck shortcuts",
   diagRemote: "from another PC, ignored",
   steamSettingsDesc: "Opens the Steam Deck settings: network, display, audio, controller…",
@@ -353,6 +332,14 @@ const en: Record<StringKey, string> = {
 
   launchingHeading: "Launching",
   forceQuit: "Force quit the game",
+  stepServer: "Connecting to the server…",
+  stepSave: "Checking the save…",
+  stepPrepare: "Preparing the game…",
+  stepDownload: "Downloading {name}",
+  stepInstall: "Installing {name}…",
+  stepPrefix: "Setting up Windows for this game…",
+  stepClient: "Updating the game client",
+  sizeOf: "{got} / {total}",
   launching: "Launching: {name}",
   launchFailed: "Couldn't launch {name}.",
 
@@ -367,30 +354,11 @@ const en: Record<StringKey, string> = {
   editArtworkDesc: "Opens SteamGridDB to choose this game's capsule, banner, logo and icon.",
   play: "Play",
   launch: "Launch",
-  information: "Information",
   achievements: "Achievements",
-  contacts: "Friends",
   steamPage: "Original Steam page",
   browse: "Browse",
-  nonSteamNoStore: "Non-Steam game: no Store page.",
-  storeLoading: "Loading the Store page…",
-  storeUnavailable: "Store page unavailable (offline or game removed).",
-  genres: "Genres",
-  developer: "Developer",
-  publisher: "Publisher",
-  locked: "Locked",
-  achievementsLoading: "Loading achievements…",
-  noAchievements: "This game has no achievements.",
-  progress: "Progress",
-  friendsOwn: "{n} friend owns this game",
-  friendsOwnPlural: "{n} friends own this game",
-  friendsPlaying: " · {n} playing now",
-  playingThis: "Playing this game right now",
-  playingOther: "Playing {game}",
   online: "Online",
   offline: "Offline",
-  friendsLoading: "Looking for friends…",
-  noFriends: "None of your friends own this game.",
   steamPageDesc: "Opens the usual Steam page for this game: activity, workshop, community, properties. It keeps the NieR look.",
 };
 
@@ -410,3 +378,10 @@ export const locale = () => (lang() === "fr" ? "fr-FR" : "en-US");
 
 /** Langue des API Steam (Magasin, liste de souhaits). */
 export const steamLanguage = () => (lang() === "fr" ? "french" : "english");
+
+export function formatSize(bytes: number): string {
+  if (bytes <= 0) return "—";
+  const gb = bytes / 1024 ** 3;
+  const decimal = (n: number) => (locale() === "fr-FR" ? n.toFixed(1).replace(".", ",") : n.toFixed(1));
+  return gb >= 1 ? t("gigabytes", { n: decimal(gb) }) : t("megabytes", { n: Math.round(bytes / 1024 ** 2) });
+}

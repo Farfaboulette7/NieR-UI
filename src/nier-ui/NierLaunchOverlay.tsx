@@ -16,9 +16,12 @@ export function NierLaunchOverlay({
   title,
   closing = false,
   hint,
+  step,
 }: {
   heading: string;
   title: string;
+  /** Étape en cours (téléchargement de Proton…) : texte, taille, et avancée de 0 à 1 si connue. */
+  step?: { label: string; size?: string; progress?: number };
   /** Disparition en fondu. */
   closing?: boolean;
   /** Aide affichée sous la barre (ex. « B : forcer l'arrêt »). */
@@ -32,9 +35,15 @@ export function NierLaunchOverlay({
         <div className="nier-launch-text">
           <div className="nier-launch-heading">{heading}</div>
           <div className="nier-launch-title">{title}</div>
-          <div className="nier-launch-bar">
-            <span />
+          <div className="nier-launch-bar" data-known={step?.progress != null}>
+            <span style={step?.progress != null ? { width: `${Math.round(step.progress * 100)}%` } : undefined} />
           </div>
+          {step && (
+            <div className="nier-launch-step">
+              <span>{step.label}</span>
+              {step.size && <span className="nier-launch-size">{step.size}</span>}
+            </div>
+          )}
           {hint && <div className="nier-launch-hint">{hint}</div>}
         </div>
       </div>

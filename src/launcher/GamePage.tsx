@@ -1,76 +1,29 @@
-// Page d'un jeu au style NieR, à la place de la page Steam (/library/app/<id>).
+// Page d'un jeu au style NieR, glissée par-dessus le launcher.
 // À gauche : les actions (Jouer, Informations, Succès, page Steam d'origine) ;
 // à droite : l'image du jeu ou le contenu de l'entrée sélectionnée.
-import { catalogueState } from "../catalogue/store";
 import { Navigation, useParams } from "@decky/ui";
 import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
-import { NierAchievementList, NierGameDetail, NierHint, NierLayout, NierOptionList, NierPeopleList, NierStatus, type NierButton } from "../nier-ui";
+import { NierGameDetail, NierHint, NierLayout, NierOptionList, NierStatus, type NierButton } from "../nier-ui";
 import { gameCollections, hasSteamGridDb, setInCollection, steamGridDbRoute } from "./collections";
 import { playSfx } from "./audio";
-import { useAchievements, useFriendsWhoPlayed, useStoreInfo } from "./gameDetails";
 import { stepIndex, type NierAction, type NierActionHandler } from "./GamepadRoot";
-import { NierScreen } from "./NierScreen";
-import { locale, t } from "./i18n";
-import { launcherState } from "./launcherState";
-import { MusicFooter, requestMusicView } from "./MusicFooter";
-import { getSettings, useSettings } from "./settings";
-import { formatLastPlayed, formatPlaytime, formatSize, getGame, launchGame, type SteamGame } from "./steamLibrary";
+import { formatSize, t } from "./i18n";
+import { launcherState, takeLaunchedFromNier } from "./launcherState";
+import { formatLastPlayed, formatPlaytime, getGame, launchGame, type SteamGame } from "./steamLibrary";
 import { useBattery, useBluetooth, useClock, useWifi } from "./useSystemStatus";
 
-// ───────────── Retour à la page Steam d'origine ─────────────
-// Demandé depuis la page NieR (« Page Steam d'origine », « Installer ») ;
-// valable jusqu'à ce qu'on quitte la page du jeu.
-let originalFor: number | null = null;
-const originalListeners = new Set<() => void>();
-function showOriginalPage(appid: number | null) {
-  originalFor = appid;
-  originalListeners.forEach((l) => l());
-}
-
-function useOriginalPage(appid: number): boolean {
-  const [, setRev] = useState(0);
-  useEffect(() => {
-    const l = () => setRev((r) => r + 1);
-    originalListeners.add(l);
-    return () => {
-      originalListeners.delete(l);
-    };
-  }, []);
-  // Quitter la page (démontage) rétablit la page NieR pour la prochaine visite.
-  useEffect(() => () => showOriginalPage(null), [appid]);
-  return originalFor === appid;
-}
-
-/** Raccourci Steam créé par FarfaLauncher (page Farfa project). */
-const isFarfaShortcut = (appid: number) => Object.values(catalogueState().shortcuts).some((a) => Number(a) === appid);
-
-/** Rendu à la place de la page d'un jeu Steam. */
+/**
+ * Page d'un jeu Steam : celle de Steam, sauf juste après un lancement depuis NieRDeck.
+ * Steam l'ouvre alors par-dessus NieRDeck ; on y revient aussitôt (la page NieR du jeu,
+ * ou sa page Farfa project, y est restée ouverte).
+ */
 export function GamePageSwitch({ original }: { original: ReactNode }) {
   const { appid } = useParams<{ appid: string }>();
-  const id = Number(appid);
-  const [settings, loaded] = useSettings();
-  const showOriginal = useOriginalPage(id);
-  const nier = loaded && settings.replaceGamePage && !showOriginal && Number.isFinite(id);
-  // Avec le launcher en accueil, la page du jeu vit par-dessus lui (elle glisse depuis
-  // la droite) : Steam l'ouvre en page séparée au lancement d'un jeu, on y retourne aussitôt.
-  const inLauncher = nier && settings.replaceHome;
+  const [back] = useState(() => takeLaunchedFromNier(Number(appid)));
   useEffect(() => {
-    if (!inLauncher) return;
-    // Jeu FarfaLauncher (au retour d'une partie) : sa page Farfa project est déjà ouverte dans le
-    // launcher ; on y revient sans poser la page d'un jeu Steam par-dessus.
-    if (isFarfaShortcut(id)) {
-      launcherState.overlayAppid = null;
-      Navigation.Navigate("/library/home");
-      return;
-    }
-    const fromLauncher = launcherState.overlayAppid === id;
-    launcherState.overlayAppid = id;
-    if (fromLauncher) Navigation.NavigateBack();
-    else Navigation.Navigate("/library/home");
-  }, [inLauncher, id]);
-  if (!nier) return <>{original}</>;
-  // Affichée le temps du retour : rien ne change à l'écran.
-  return <GamePage appid={id} />;
+    if (back) Navigation.NavigateBack();
+  }, [back]);
+  return back ? null : <>{original}</>;
 }
 
 // ───────────── Page NieR ─────────────
@@ -86,14 +39,10 @@ function useGame(appid: number): SteamGame | null {
   return game;
 }
 
-type ItemId = "play" | "info" | "achievements" | "friends" | "collections" | "artwork" | "steam";
+type ItemId = "play" | "collections" | "artwork" | "steam";
 
-const formatDate = (seconds: number) =>
-  seconds > 0 ? new Date(seconds * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" }) : "";
-
-/** Ouvre la page Steam d'origine d'un jeu, en court-circuitant la page NieR. */
+/** Ouvre la page Steam d'origine d'un jeu. */
 export function openOriginalPage(appid: number) {
-  showOriginalPage(appid);
   Navigation.Navigate(`/library/app/${appid}`);
 }
 
@@ -130,13 +79,14 @@ export function GamePanel({ appid, onBack, onOriginal, actionRef, footerExtra }:
     setItemIdState(id);
     setPanelFocus(false);
   };
-  const achievements = useAchievements(game);
-  const store = useStoreInfo(game, itemId === "info");
-  const friends = useFriendsWhoPlayed(game);
 
-  // Jeu inconnu de la bibliothèque : la page Steam saura mieux faire.
+  // Jeu inconnu de la bibliothèque (bêta, jeu non possédé…) : la page Steam saura mieux faire.
+  // Il ne reste pas glissé sur le launcher, sinon le retour le renverrait aussitôt vers Steam (boucle).
   useEffect(() => {
-    if (!game) onOriginal();
+    if (!game) {
+      if (launcherState.overlayAppid === appid) launcherState.overlayAppid = null;
+      onOriginal();
+    }
   }, [game === null, appid]);
   if (!game) {
     actionRef.current = null;
@@ -148,15 +98,6 @@ export function GamePanel({ appid, onBack, onOriginal, actionRef, footerExtra }:
 
   const items: { id: ItemId; label: string; badge?: string; hint?: string }[] = [
     { id: "play", label: game.installed ? t("play") : t("install"), hint: game.installed ? t("launch") : t("install") },
-    { id: "info", label: t("information"), hint: t("browse") },
-    // Un jeu non-Steam n'a en général pas de succès : pas d'entrée vide.
-    ...(game.shortcut && !achievements.total
-      ? []
-      : [{ id: "achievements" as const, label: t("achievements"), hint: t("browse"), badge: achievements.total ? `${achievements.unlocked}/${achievements.total}` : undefined }]),
-    // Ce que montre l'onglet Activité de Steam : les contacts qui ont le jeu.
-    ...(game.shortcut
-      ? []
-      : [{ id: "friends" as const, label: t("contacts"), hint: t("browse"), badge: friends.friends.length ? String(friends.friends.length) : undefined }]),
     // Catégories Steam du jeu, modifiables comme dans Steam.
     { id: "collections", label: t("collectionsItem"), hint: t("edit"), badge: memberCount ? String(memberCount) : undefined },
     // Avec le plugin SteamGridDB : son écran de choix des images.
@@ -187,7 +128,7 @@ export function GamePanel({ appid, onBack, onOriginal, actionRef, footerExtra }:
       setPanelFocus(true);
     }
   };
-  const browsable = current.id === "info" || current.id === "achievements" || current.id === "friends" || current.id === "collections";
+  const browsable = current.id === "collections";
 
   const toggleCollection = (id: string) => {
     const c = collections.find((x) => x.id === id);
@@ -264,64 +205,7 @@ export function GamePanel({ appid, onBack, onOriginal, actionRef, footerExtra }:
 
   const heroes = game.heroes.concat(game.banners);
   let detail: ReactNode;
-  if (current.id === "info") {
-    const info = store.info;
-    detail = game.shortcut ? (
-      <NierGameDetail image={heroes} description={t("nonSteamNoStore")} />
-    ) : store.loading ? (
-      <NierGameDetail image={heroes} description={t("storeLoading")} />
-    ) : info ? (
-      <NierGameDetail
-        image={info.images.concat(heroes)}
-        imageAlt={game.name}
-        fields={[
-          { label: t("genres"), value: info.genres.join(", ") || "—" },
-          { label: t("developer"), value: info.developers.join(", ") || "—" },
-          { label: t("publisher"), value: info.publishers.join(", ") || "—" },
-          { label: t("release"), value: info.releaseDate || "—" },
-        ]}
-        description={info.description}
-      />
-    ) : (
-      <NierGameDetail image={heroes} description={t("storeUnavailable")} />
-    );
-  } else if (current.id === "achievements") {
-    detail = (
-      <NierAchievementList
-        unlocked={achievements.unlocked}
-        total={achievements.total}
-        items={achievements.list.map((a) => ({
-          id: a.id,
-          name: a.name,
-          description: a.description,
-          achieved: a.achieved,
-          icon: a.icon,
-          note: a.achieved ? formatDate(a.unlockedAt) : t("locked"),
-        }))}
-        emptyText={achievements.loading ? t("achievementsLoading") : t("noAchievements")}
-        progressLabel={t("progress")}
-      />
-    );
-  } else if (current.id === "friends") {
-    const playing = friends.friends.filter((f) => f.playingThis).length;
-    detail = (
-      <NierPeopleList
-        heading={
-          friends.friends.length
-            ? t(friends.friends.length > 1 ? "friendsOwnPlural" : "friendsOwn", { n: friends.friends.length }) + (playing ? t("friendsPlaying", { n: playing }) : "")
-            : undefined
-        }
-        items={friends.friends.map((f) => ({
-          id: f.id,
-          name: f.name,
-          avatar: f.avatar,
-          active: f.online,
-          status: f.playingThis ? t("playingThis") : f.game ? t("playingOther", { game: f.game }) : f.online ? t("online") : t("offline"),
-        }))}
-        emptyText={friends.loading ? t("friendsLoading") : t("noFriends")}
-      />
-    );
-  } else if (current.id === "collections") {
+  if (current.id === "collections") {
     detail = (
       <div>
         <p className="nier-game-description" style={{ marginBottom: 14 }}>
@@ -381,6 +265,7 @@ export function GamePanel({ appid, onBack, onOriginal, actionRef, footerExtra }:
         <>
           <NierHint button="STEAM" label={t("menu")} />
           <NierHint button="QAM" label={t("quickAccess")} />
+          <NierHint button="VIEW" label={t("steamHome")} />
           {footerExtra}
         </>
       }
@@ -406,27 +291,5 @@ export function GamePanel({ appid, onBack, onOriginal, actionRef, footerExtra }:
     >
       {detail}
     </NierLayout>
-  );
-}
-
-/** Retour au launcher (l'accueil), sur Système → Musique en cours. */
-function openMusicInLauncher() {
-  requestMusicView();
-  Navigation.Navigate("/library/home");
-}
-
-/** Page affichée par la route Steam /library/app/<id> (ouverte par Steam, au lancement d'un jeu...). */
-function GamePage({ appid }: { appid: number }) {
-  const actionRef = useRef<NierActionHandler | null>(null);
-  return (
-    <NierScreen zIndex={2} onAction={(action, repeat) => actionRef.current?.(action, repeat) ?? false}>
-      <GamePanel
-        appid={appid}
-        onBack={() => Navigation.NavigateBack()}
-        onOriginal={() => showOriginalPage(appid)}
-        actionRef={actionRef}
-        footerExtra={<MusicFooter onClick={getSettings().replaceHome ? openMusicInLauncher : undefined} />}
-      />
-    </NierScreen>
   );
 }

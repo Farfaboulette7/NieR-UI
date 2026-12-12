@@ -2,12 +2,12 @@
 // appStore). Ce n'est pas une API publique : chaque accès est défensif, et en
 // cas de changement côté Steam on obtient une liste vide plutôt qu'un plantage.
 // Approche reprise de benderthemes (library.ts, steamData.ts).
-import { Navigation } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 import { locale, t } from "./i18n";
 import { endLaunchScreen, startLaunchScreen } from "./LaunchScreen";
 import { prepareLaunch } from "../catalogue/codMode";
+import { markLaunchedFromNier } from "./launcherState";
 
 declare const collectionStore: any;
 declare const appStore: any;
@@ -34,9 +34,7 @@ export interface SteamGame {
   shortcut: boolean;
 }
 
-const APP_TYPE_GAME = 1;
 const APP_TYPE_SHORTCUT = 1073741824;
-const CDN = "https://cdn.cloudflare.steamstatic.com/steam/apps";
 
 /** Premier nombre positif parmi les candidats. */
 const firstPositive = (...values: unknown[]) => {
@@ -108,68 +106,22 @@ function storedDetailsPlaytime(appid: number): number {
   }
 }
 
-function readPlaytime(a: any, appid: number, shortcut: boolean): number {
+function readPlaytime(a: any, appid: number): number {
   const overview = firstPositive(a.minutes_playtime_forever, a.minutes_playtime_forever_local, a.minutes_playtime_forever_total);
   if (overview > 0) return Math.round(overview);
   const known = detailsPlaytime.get(appid) ?? storedDetailsPlaytime(appid);
   if (known > 0) return Math.round(known);
-  // Seulement pour les jeux déjà lancés au moins une fois, pour ne pas interroger Steam pour rien.
-  if (shortcut || firstPositive(a.rt_last_time_played, a.rt_last_time_locally_played) > 0) requestDetailsPlaytime(appid);
+  requestDetailsPlaytime(appid);
   return 0;
 }
 
-// ───────────── Installé sur ce Deck, ou seulement sur un autre PC ─────────────
-// Avec la retransmission (Remote Play), Steam compte comme « installé » un jeu
-// présent sur un autre PC du réseau, et liste aussi les raccourcis non-Steam de
-// ce PC (relevé sur le Deck : installed = true dans les deux cas).
-//  - jeux Steam : on lit le contenu des dossiers d'installation montés du Deck ;
-//  - raccourcis non-Steam : ceux du Deck ont une entrée locale (client "0") dans
-//    per_client_data / local_per_client_data ; ceux d'un autre PC n'ont que ce PC.
-
-interface LocalIndex {
-  steam: Set<number>;
-}
-
-let localIndex: LocalIndex | null = null;
-/** Change quand la liste des jeux installés change : invalide le cache des jeux. */
-let localVersion = 0;
-let localError = "";
-let localAsk: Promise<void> | null = null;
-let localAt = 0;
-const LOCAL_REFRESH_MS = 30_000;
-
-async function readLocalIndex(): Promise<LocalIndex> {
-  const steam = new Set<number>();
-  const folders: any[] = (await SteamClient?.InstallFolder?.GetInstallFolders?.()) ?? [];
-  for (const folder of folders) {
-    if (folder?.bIsMounted === false) continue; // carte SD retirée
-    for (const app of folder?.vecApps ?? []) steam.add(Number(app?.nAppID));
-  }
-  return { steam };
-}
-
-/** Relit (au plus toutes les 30 s) ce qui est installé sur le Deck. */
-export function refreshLocalIndex(force = false) {
-  if (localAsk || (!force && Date.now() - localAt < LOCAL_REFRESH_MS)) return;
-  localAsk = readLocalIndex()
-    .then((index) => {
-      // Dossiers vides alors qu'on avait des jeux : lecture ratée, on garde l'ancienne.
-      if (index.steam.size || !localIndex?.steam.size) {
-        const changed = !localIndex || [...index.steam].join() !== [...localIndex.steam].join();
-        localIndex = index;
-        if (changed) localVersion++;
-      }
-      localAt = Date.now();
-    })
-    .catch((e) => {
-      localError = String(e?.message ?? e);
-      console.error("[NieRDeck] jeux installés sur le Deck", e);
-    })
-    .finally(() => (localAsk = null));
-}
+// ───────────── Présent sur ce Deck, ou seulement sur un autre PC ─────────────
+// Avec la retransmission (Remote Play), Steam liste aussi les raccourcis non-Steam
+// d'un autre PC du réseau : ceux du Deck ont une entrée locale (client "0") dans
+// per_client_data / local_per_client_data ; ceux d'un autre PC n'ont que ce PC.
 
 /** Pour Système → Diagnostic : ce que NieRDeck sait des jeux présents sur le Deck. */
-export function libraryDiagnostic(): { steam: string; shortcuts: string } {
+export function libraryDiagnostic(): { shortcuts: string } {
   let local = 0;
   let remote = 0;
   try {
@@ -181,10 +133,7 @@ export function libraryDiagnostic(): { steam: string; shortcuts: string } {
   } catch {
     /* ignore */
   }
-  return {
-    steam: localIndex ? String(localIndex.steam.size) : localError || "…",
-    shortcuts: `${local} (+${remote} ${t("diagRemote")})`,
-  };
+  return { shortcuts: `${local} (+${remote} ${t("diagRemote")})` };
 }
 
 /** Raccourci non-Steam présent sur ce Deck (et non sur un autre PC du réseau). */
@@ -195,40 +144,30 @@ function localShortcut(a: any): boolean {
   return !clients.length || clients.some((c) => String(c?.clientid) === "0");
 }
 
-function installedHere(a: any, appid: number, shortcut: boolean): boolean {
-  if (shortcut) return localShortcut(a);
-  if (localIndex) return localIndex.steam.has(appid);
-  return !!(a?.local_per_client_data?.installed ?? a?.installed);
-}
-
+/** NieRDeck ne montre que les jeux hors Steam (raccourcis, dont ceux de Farfa project) : les jeux Steam restent dans Steam. */
 function toGame(a: any): SteamGame | null {
-  if (!a || (a.app_type !== APP_TYPE_GAME && a.app_type !== APP_TYPE_SHORTCUT)) return null;
-  const shortcut = a.app_type === APP_TYPE_SHORTCUT;
+  // Raccourci d'un autre PC (Remote Play) : pas sur ce Deck.
+  if (a?.app_type !== APP_TYPE_SHORTCUT || !localShortcut(a)) return null;
   const appid = Number(a.appid);
-  const installed = installedHere(a, appid, shortcut);
-  // Raccourci non-Steam d'un autre PC : ni installé ici, ni possédé.
-  if (shortcut && !installed) return null;
   const name = String(a.display_name ?? a.sort_as ?? a.appid);
   return {
     appid,
     gameid: String(a.m_gameid ?? a.gameid ?? a.appid),
     name,
     sortName: String(a.sort_as ?? name),
-    playtime: readPlaytime(a, appid, shortcut),
+    playtime: readPlaytime(a, appid),
     lastPlayed: firstPositive(a.rt_last_time_played, a.rt_last_time_locally_played),
-    installed,
+    installed: true,
     sizeOnDisk: firstPositive(a.size_on_disk, a.local_per_client_data?.size_on_disk),
     banners: [
       ...appStoreUrls(["GetCustomLandcapeImageURLs", "GetCustomLandscapeImageURLs"], a),
       ...appStoreUrls(["GetLandscapeImageURLForApp", "GetCachedLandscapeImageURLForApp"], a),
-      ...(shortcut ? [] : [`${CDN}/${a.appid}/header.jpg`]),
     ],
     heroes: [
       ...appStoreUrls(["GetCustomHeroImageURLs"], a),
       ...appStoreUrls(["GetHeroImageURLForApp", "GetCachedHeroImageURLForApp"], a),
-      ...(shortcut ? [] : [`${CDN}/${a.appid}/library_hero.jpg`]),
     ],
-    shortcut,
+    shortcut: true,
   };
 }
 
@@ -257,7 +196,6 @@ function cachedGame(a: any): SteamGame | null {
     a.size_on_disk,
     a.local_per_client_data?.installed,
     detailsPlaytime.get(appid) ?? 0,
-    localVersion,
   ].join("|");
   const hit = gameCache.get(appid);
   if (hit && hit.key === key) return hit.game;
@@ -362,12 +300,7 @@ export function useSteamLibrary(refreshMs = 5000): SteamLibrary {
       const next = readLibrary();
       return sameLibrary(prev, next) ? prev : next;
     });
-    // Ce qui est installé sur le Deck est relu à part (asynchrone), puis régulièrement.
-    refreshLocalIndex(true);
-    const iv = setInterval(() => {
-      refreshLocalIndex();
-      update();
-    }, refreshMs);
+    const iv = setInterval(update, refreshMs);
     const quick = setTimeout(update, 800);
     return () => {
       clearInterval(iv);
@@ -375,11 +308,6 @@ export function useSteamLibrary(refreshMs = 5000): SteamLibrary {
     };
   }, [refreshMs]);
   return library;
-}
-
-/** Ouvre la page du jeu (la page NieR si elle remplace celle de Steam). */
-export function openGamePage(game: SteamGame) {
-  Navigation.Navigate(`/library/app/${game.appid}`);
 }
 
 /** Lance un jeu installé (l'installation passe par la page Steam d'origine). */
@@ -392,6 +320,7 @@ function runGame(game: SteamGame) {
   try {
     // Écran « Lancement en cours » jusqu'au démarrage : il cache l'attente et la transition de Steam.
     startLaunchScreen(game.appid, game.gameid, game.name);
+    markLaunchedFromNier(game.appid);
     SteamClient.Apps.RunGame(game.gameid, "", -1, 100);
   } catch (e) {
     console.error("[NieRDeck] lancement", e);
@@ -421,9 +350,3 @@ export function formatLastPlayed(seconds: number): string {
   return date.toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" });
 }
 
-export function formatSize(bytes: number): string {
-  if (bytes <= 0) return "—";
-  const gb = bytes / 1024 ** 3;
-  const decimal = (n: number) => (locale() === "fr-FR" ? n.toFixed(1).replace(".", ",") : n.toFixed(1));
-  return gb >= 1 ? t("gigabytes", { n: decimal(gb) }) : t("megabytes", { n: Math.round(bytes / 1024 ** 2) });
-}

@@ -142,6 +142,23 @@ export const NIER_OVERLAY_CSS = `
   background-color: var(--nier-low);
   animation: nier-launch-bar 1.4s ease-in-out infinite;
 }
+.nier-launch-bar[data-known="true"] span {
+  left: 1px;
+  animation: none;
+  transition: width 400ms ease-out;
+}
+.nier-launch-step {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  margin-top: 10px;
+  font-size: 16px;
+}
+.nier-launch-size {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--nier-text-dim);
+}
 .nier-launch-hint {
   margin-top: 16px;
   font-size: 15px;

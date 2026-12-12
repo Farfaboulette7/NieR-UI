@@ -1,10 +1,10 @@
 // Mise à jour du plugin depuis les releases GitHub, via l'installateur de Decky
 // (même mécanisme que « Installer un plugin depuis une URL », sans rien taper).
 // Approche reprise de benderthemes (Updates.tsx).
-import { ButtonItem, PanelSection, PanelSectionRow } from "@decky/ui";
+import { ButtonItem, Navigation, PanelSection, PanelSectionRow } from "@decky/ui";
 import { callable, toaster } from "@decky/api";
 import { t } from "./i18n";
-import { suspendEffects, useSettings } from "./settings";
+import { useSettings } from "./settings";
 import { useEffect, useState } from "react";
 
 export interface UpdateStatus {
@@ -52,20 +52,11 @@ const deckyBackend = (): any => (window as any).DeckyBackend ?? (window.opener a
 export async function installUpdate(status: UpdateStatus) {
   const backend = deckyBackend();
   if (!backend?.call || !status.url || !status.latest) throw new Error(t("deckyInstallerMissing"));
-  // Comme décocher les options à la main : l'accueil et la page de jeu
-  // redeviennent ceux de Steam le temps de l'installation (sinon elle reste bloquée).
-  // La nouvelle version repart avec les réglages enregistrés ; si l'installation est
-  // annulée, tout revient au bout d'une minute et demie.
-  suspendEffects(true);
-  setTimeout(() => suspendEffects(false), 90_000);
+  // NieRDeck quitté pour l'accueil Steam le temps de l'installation (sinon elle reste bloquée).
+  Navigation.Navigate("/library/home");
   await new Promise((r) => setTimeout(r, 400));
   // Decky affiche sa propre fenêtre de confirmation, puis télécharge et installe le zip.
-  try {
-    await backend.call("utilities/install_plugin", status.url, PLUGIN_NAME, status.latest, "", INSTALL_UPDATE);
-  } catch (e) {
-    suspendEffects(false);
-    throw e;
-  }
+  await backend.call("utilities/install_plugin", status.url, PLUGIN_NAME, status.latest, "", INSTALL_UPDATE);
 }
 
 /** Au chargement du plugin : notification si une nouvelle version est disponible. */
