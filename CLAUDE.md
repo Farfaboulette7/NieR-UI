@@ -1,0 +1,63 @@
+# NieRDeck
+
+Plugin Decky Loader pour le mode Gaming du Steam Deck : un launcher au style des menus YoRHA de
+NieR:Automata. L'onglet Catalogue installe les jeux du serveur RomM via le moteur
+`FarfaLauncherDeck`, publié avec chaque release de FarfaLauncher. Dépôt
+`github.com/Farfaboulette7/NieR-UI`, branche `main`.
+
+Stack : TypeScript + React 18, compilé par `@decky/rollup`. Backend Python `main.py` et
+`catalogue.py`, exécuté par Decky.
+
+## Avant de commencer : toujours les dernières sources
+
+Ce dépôt est modifié depuis deux PC : le PC Windows de l'utilisateur et son CachyOS. Avant de
+lire ou de modifier le code, **toujours** lancer `git fetch origin`, puis
+`git pull --rebase --autostash`. Le moteur `FarfaLauncherDeck` vient de `../FarfaLauncher` :
+rattraper aussi ce dépôt-là. En cas de conflit : s'arrêter et demander à l'utilisateur. Rester sur
+`main`. À la fin d'une tâche : commiter, puis proposer de pousser, en respectant la règle de
+publication ci-dessous (un push sur `main` publie). Pour un commit qui ne touche que la
+documentation, mettre `[skip ci]` dans son message : GitHub ne lance alors pas `release.yml`, et
+aucun `.N` n'est publié.
+
+## Commandes
+
+```bash
+npm run typecheck     # tsc --noEmit (vérifié)
+npm run build         # rollup → dist/
+```
+
+## Publication
+
+Chaque push sur `main` lance `.github/workflows/release.yml`. La version suit celle de FarfaLauncher :
+celle de `package.json` (`1.3.4`), puis `1.3.4.1`, `1.3.4.2`… aux push suivants sans nouvelle version du
+launcher. Mettre `package.json` à la version du launcher à chaque version du launcher (`npm version X.Y.Z
+--no-git-tag-version`). Le workflow crée le tag `v<version>` et publie `NieRDeck.zip`. L'utilisateur met à jour
+depuis le bouton du panneau d'accès rapide.
+- Préférence de l'utilisateur (2026-11-27) : **pousser NieRDeck seulement avec une version de
+  FarfaLauncher**, `package.json` au même numéro, pour qu'il n'y ait jamais de suffixe `.N`. Entre
+  deux versions : commits en local, essais sur le Deck avec une version d'essai (ci-dessous).
+  Ne jamais pousser ce qui ne compile pas.
+- Après le push, vérifier le run :
+  `curl https://api.github.com/repos/Farfaboulette7/NieR-UI/actions/runs?per_page=1`.
+- Version de test sans release (vérifié le 2026-11-27) : les fichiers de
+  `~/homebrew/plugins/NieRDeck/` appartiennent à `deck`. Les écraser (`cat nouveau > ancien` :
+  `dist/index.js`, `catalogue.py`, `main.py`), mettre `package.json` à `X.Y.Z-testN` (sinon le frontal
+  reste en cache), puis par CDP `DeckyBackend.call("loader/reload_plugin", "NieRDeck")` et passer par une
+  autre page (`DFL.Navigation.Navigate("/library")` puis `/library/home`) pour remonter l'accueil.
+  `utilities/install_plugin` demande une confirmation à l'écran et restait bloqué au téléchargement.
+
+## Architecture
+
+- `src/nier-ui/` : couche visuelle **sans import Decky**, pour pouvoir la réutiliser ailleurs.
+- `src/launcher/` : données Steam, manette, audio, thème Steam, réglages, traductions (`i18n.ts`).
+- `src/catalogue/` + `catalogue.py` : onglet Catalogue, qui appelle le moteur installé dans
+  `~/homebrew/data/NieRDeck/bin/`.
+- `src/index.tsx` : point d'entrée (remplacement de l'accueil et de la page de jeu).
+
+## Sur le Deck
+
+- `ssh deck`. CEF : port 8081 (`http://<ip du deck>:8081/json`). Vérifier les internes de Steam
+  par CDP (`Runtime.evaluate`) plutôt que deviner. Rappeler à l'utilisateur de couper
+  « Allow Remote CEF Debugging » après.
+- Réglages Decky : la variable est `DECKY_PLUGIN_SETTINGS_DIR` (`DECKY_SETTINGS_DIR` n'existe pas).
+- Avancer étape par étape : livrer une étape, puis attendre sa validation avant la suivante.
