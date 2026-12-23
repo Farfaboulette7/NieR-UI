@@ -10,6 +10,7 @@ import { ct, type CatKey } from "./i18n";
 import type { CliResult } from "./store";
 import { proposeCrashReport } from "./community";
 import { presenceNow } from "./social";
+import { forgetScreenshots } from "./screenshots";
 import { endLaunchScreenFor, followCatalogueLaunch } from "../launcher/LaunchScreen";
 
 declare const SteamClient: any;
@@ -99,6 +100,7 @@ async function onLifetime(n: any) {
   // Erreur du moteur (moteur d'avant sans `resultat`…) : ce n'est pas un échec de la sauvegarde.
   // La partie finie, le moteur a quitté la présence « en jeu » : de nouveau en ligne.
   presenceNow();
+  forgetScreenshots(romId);
   if (r.data) {
     const res = r.data as SaveResult;
     toastResult(res);

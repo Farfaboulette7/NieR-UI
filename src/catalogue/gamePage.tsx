@@ -25,6 +25,7 @@ import {
   reviewRows,
   reviewsDetail,
 } from "./community";
+import { activateScreenshotRow, screenshotRows, screenshotsDetail } from "./screenshots";
 import {
   achievementsOf,
   controlsOf,
@@ -533,6 +534,7 @@ type PageItem =
   | "news"
   | "media"
   | "ranking"
+  | "screenshots"
   | "reviews"
   | "gameReports"
   | "steam"
@@ -555,7 +557,7 @@ function pageItems(cat: CatState, romId: number, game?: CatGame): PageItem[] {
   if (installed) items.push("report");
   if (typeof sheet === "object" && sheet.changelog) items.push("news");
   if (d?.game?.screenshotUrls?.length || d?.game?.manuals?.length) items.push("media");
-  items.push("ranking", "reviews", "gameReports");
+  items.push("ranking", "screenshots", "reviews", "gameReports");
   if (installed && !cat.progress[romId]) items.push("steam", "uninstall");
   return items;
 }
@@ -572,6 +574,7 @@ const ITEM_LABEL: Record<Exclude<PageItem, "play">, CatKey> = {
   news: "pageNews",
   media: "pageMedia",
   ranking: "pageRanking",
+  screenshots: "pageScreenshots",
   reviews: "pageReviews",
   gameReports: "pageGameReports",
   steam: "actionSteamPage",
@@ -602,6 +605,8 @@ function rowsOf(cat: CatState, romId: number, game: CatGame | undefined, item: P
     }
     case "controls":
       return controlRows(romId);
+    case "screenshots":
+      return screenshotRows(romId);
     case "reviews":
       return reviewRows(romId);
     case "report":
@@ -649,6 +654,7 @@ function activateRow(cat: CatState, romId: number, item: PageItem, row: string) 
     if (row === "steam:open") return openSteamPage(cat, romId);
     if (row === "steam:shortcut") return void ensureShortcut(romId, true);
   }
+  if (item === "screenshots") return activateScreenshotRow(romId, d?.game?.name ?? "", row);
   if (item === "reviews") return activateReviewRow(romId, row);
   if (item === "report") return activateReportRow(romId, d?.game?.name ?? "", row);
   if (item === "media" && row.startsWith("manual:")) {
@@ -787,6 +793,8 @@ function pageDetail(cat: CatState, romId: number, game: CatGame | undefined, ite
       return controlsDetail(cat, romId, row);
     case "report":
       return reportDetail(romId, row);
+    case "screenshots":
+      return screenshotsDetail(romId, row);
     case "reviews":
       return reviewsDetail(romId, row);
     case "gameReports":
