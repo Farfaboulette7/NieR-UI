@@ -14,6 +14,7 @@ import { fullDetails, gamePageView, isInstalled, kindLabel } from "./gamePage";
 import { checkRa, loadRa, openRaProfile, raState } from "./store";
 import { myReportsView, myRequestsView, requestsCount, unreadReports } from "./community";
 import { friendsPresent, friendsView, newVersion, statsView, versionsView } from "./social";
+import { trophiesBadge, trophiesView } from "./trophies";
 import { adjustLimit, downloadsCount, downloadsView, limitLabel } from "./extras";
 import {
   CAT_KINDS,
@@ -122,6 +123,7 @@ export function catalogueView(cat: CatState): TabView {
   if (open === "my-requests") return myRequestsView();
   if (open === "friends") return friendsView();
   if (open === "stats") return statsView();
+  if (open === "trophies") return trophiesView();
   if (open === "versions") return versionsView();
   if (open === "platforms") return platformsView(cat);
   if (open === "downloads") return downloadsView();
@@ -209,6 +211,7 @@ export function catalogueView(cat: CatState): TabView {
     { id: "installed", label: ct("installed"), badge: cat.status?.data?.installed ? String(cat.status.data.installed) : undefined },
     // File des téléchargements, seulement quand il y en a.
     ...(downloadsCount() ? [{ id: "downloads", label: ct("downloads"), badge: String(downloadsCount()) }] : []),
+    { id: "trophies", label: ct("trophies"), badge: trophiesBadge() },
     { id: "favorites", label: ct("favorites"), badge: cat.favorites.size ? String(cat.favorites.size) : undefined },
     { id: "friends", label: ct("friends"), badge: friendsPresent() ? `● ${friendsPresent()}` : undefined },
     { id: "stats", label: ct("stats") },
@@ -225,6 +228,7 @@ export function catalogueView(cat: CatState): TabView {
       if (id === "search") return { title: ct("search"), content: <NierGameDetail art={false} description={ct("searchDesc")} /> };
       if (id === "installed") return { title: ct("installed"), content: <NierGameDetail art={false} description={ct("installedDesc")} /> };
       if (id === "favorites") return { title: ct("favorites"), content: <NierGameDetail art={false} description={ct("favoritesDesc")} /> };
+      if (id === "trophies") return { title: ct("trophies"), content: <NierGameDetail art={false} description={ct("trophiesDesc")} /> };
       if (id === "platforms") {
         const msg = cat.consolesError ? ct("error", { error: cat.consolesError }) : cat.consoles ? ct("platformsDesc", { n: consoles.filter((c) => c.id !== -1).length }) : ct("loading");
         return { title: ct("platforms"), content: <NierGameDetail art={false} description={msg} /> };

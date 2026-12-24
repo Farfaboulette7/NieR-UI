@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { NierGameDetail, NierOptionList, type NierOption } from "../nier-ui";
 import { playSfx } from "../launcher/audio";
 import { ct } from "./i18n";
+import { proposable, propose } from "./trophies";
 import { formatDate, imageState, notifyCatalogue, type CliResult } from "./store";
 
 const call = callable<[args: (string | number)[]], CliResult<any>>("catalogue_call");
@@ -141,14 +142,17 @@ export function activateScreenshotRow(romId: number, name: string, row: string) 
   const shot = g.shots.find((s) => keyOf(s) === row);
   if (!shot?.mine) return playSfx("unfocus");
   playSfx("confirm");
+  const canPropose = proposable(romId);
   showModal(
     <ConfirmModal
-      strTitle={ct("scrDelete")}
+      strTitle={ct(canPropose ? "scrMineTitle" : "scrDelete")}
       strOKButtonText={ct("scrDelete")}
       strCancelButtonText={ct("cancel")}
       onOK={() => void run(romId, name, ["capture-supprimer", shot.id ?? shot.file ?? ""])}
+      strMiddleButtonText={canPropose ? ct("trPropose") : undefined}
+      onMiddleButton={canPropose ? () => void propose(romId, shot) : undefined}
     >
-      {ct("scrDeleteBody")}
+      {ct(canPropose ? "scrMineBody" : "scrDeleteBody")}
     </ConfirmModal>,
   );
 }

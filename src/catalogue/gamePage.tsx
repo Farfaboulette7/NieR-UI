@@ -25,6 +25,7 @@ import {
   reviewRows,
   reviewsDetail,
 } from "./community";
+import { activateGameTrophy, gameTrophies, gameTrophiesDetail, gameTrophyRows } from "./trophies";
 import { activateScreenshotRow, screenshotRows, screenshotsDetail } from "./screenshots";
 import {
   achievementsOf,
@@ -534,6 +535,7 @@ type PageItem =
   | "news"
   | "media"
   | "ranking"
+  | "trophies"
   | "screenshots"
   | "reviews"
   | "gameReports"
@@ -557,7 +559,9 @@ function pageItems(cat: CatState, romId: number, game?: CatGame): PageItem[] {
   if (installed) items.push("report");
   if (typeof sheet === "object" && sheet.changelog) items.push("news");
   if (d?.game?.screenshotUrls?.length || d?.game?.manuals?.length) items.push("media");
-  items.push("ranking", "screenshots", "reviews", "gameReports");
+  items.push("ranking");
+  if (gameTrophies(romId).length) items.push("trophies");
+  items.push("screenshots", "reviews", "gameReports");
   if (installed && !cat.progress[romId]) items.push("steam", "uninstall");
   return items;
 }
@@ -574,6 +578,7 @@ const ITEM_LABEL: Record<Exclude<PageItem, "play">, CatKey> = {
   news: "pageNews",
   media: "pageMedia",
   ranking: "pageRanking",
+  trophies: "trophies",
   screenshots: "pageScreenshots",
   reviews: "pageReviews",
   gameReports: "pageGameReports",
@@ -605,6 +610,8 @@ function rowsOf(cat: CatState, romId: number, game: CatGame | undefined, item: P
     }
     case "controls":
       return controlRows(romId);
+    case "trophies":
+      return gameTrophyRows(romId);
     case "screenshots":
       return screenshotRows(romId);
     case "reviews":
@@ -654,6 +661,7 @@ function activateRow(cat: CatState, romId: number, item: PageItem, row: string) 
     if (row === "steam:open") return openSteamPage(cat, romId);
     if (row === "steam:shortcut") return void ensureShortcut(romId, true);
   }
+  if (item === "trophies") return activateGameTrophy(row);
   if (item === "screenshots") return activateScreenshotRow(romId, d?.game?.name ?? "", row);
   if (item === "reviews") return activateReviewRow(romId, row);
   if (item === "report") return activateReportRow(romId, d?.game?.name ?? "", row);
@@ -793,6 +801,8 @@ function pageDetail(cat: CatState, romId: number, game: CatGame | undefined, ite
       return controlsDetail(cat, romId, row);
     case "report":
       return reportDetail(romId, row);
+    case "trophies":
+      return gameTrophiesDetail(romId, row);
     case "screenshots":
       return screenshotsDetail(romId, row);
     case "reviews":

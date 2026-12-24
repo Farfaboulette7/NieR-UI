@@ -28,12 +28,12 @@ LAUNCHER_REPO = "Farfaboulette7/FarfaLauncher"
 # Commandes de lecture appelables directement par l'interface.
 READ_COMMANDS = {"info", "consoles", "jeux", "recherche", "installes", "jeu", "executables", "modes", "synchroniser", "historique",
                  "resultat", "reveil", "favoris", "fiche", "succes", "compte-ra", "commandes",
-                 "rapport-fichiers", "mes-rapports", "support", "avis", "captures", "signalements", "mes-demandes",
+                 "rapport-fichiers", "mes-rapports", "support", "avis", "captures", "trophees", "signalements", "mes-demandes",
                  "amis", "stats", "classement"}
 WRITE_COMMANDS = {"desinstaller", "choisir", "deconnexion", "utiliser", "langue", "restaurer", "veille", "favori",
-                  "plantage", "avis-supprimer", "captures-importer", "capture-supprimer", "presence", "presence-quitter", "hors-ligne", "stats-masquees"}
+                  "plantage", "avis-supprimer", "captures-importer", "capture-supprimer", "trophee-oublier", "presence", "presence-quitter", "hors-ligne", "stats-masquees"}
 # Commandes qui reçoivent un texte saisi par le joueur sur leur entrée standard.
-TEXT_COMMANDS = {"signaler", "repondre-rapport", "avis-publier", "rapports-vus", "demander"}
+TEXT_COMMANDS = {"signaler", "repondre-rapport", "avis-publier", "rapports-vus", "demander", "trophee-demander"}
 TIMEOUT = 180
 # Pages de livret rendues en PNG (pdftoppm, fourni par SteamOS), gardées au plus.
 MANUAL_PAGES_KEPT = 300
