@@ -36,7 +36,6 @@ const LIGHT = `
   --nier-knob: #dad4bb;          /* bouton d'un interrupteur : clair dans les deux modes */
   /* Image « à l'encre » : jaquettes et consoles qui n'ont pas le curseur. */
   --nier-ink-filter: grayscale(1) sepia(0.38) contrast(0.82) brightness(1.04);
-  --nier-soft-filter: sepia(0.25) saturate(0.8);
 
   /* Typographie : graisse normale, l'écran du Deck est petit */
   --nier-font: "nier-ui-sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
@@ -82,7 +81,6 @@ const DARK = `
   --nier-text: #d6d0b6;
   --nier-on-low: #1c1b17;
   --nier-ink-filter: grayscale(1) sepia(0.38) brightness(0.72);
-  --nier-soft-filter: sepia(0.2) saturate(0.85) contrast(0.85);
 `;
 
 export const nierTokensCss = (selector: string, theme: NierTheme = "light") => `${selector} {${LIGHT}${theme === "dark" ? DARK : ""}}`;

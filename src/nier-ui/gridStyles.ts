@@ -92,7 +92,7 @@ export const NIER_GRID_CSS = `
   from { opacity: 0; transform: translateY(14px); }
 }
 
-/* ---------- Jaquettes ---------- */
+/* ---------- Jaquettes : à l'encre, sauf celle du jeu choisi ---------- */
 .nier-root .nier-cover {
   position: relative;
   display: block;
@@ -208,11 +208,6 @@ export const NIER_GRID_CSS = `
   font-size: 17px;
   line-height: 38px;
 }
-/* Couleurs adoucies, comme sur le launcher PC ; franches sur la case choisie. */
-.nier-covers .nier-cover:not([aria-selected="true"]) img,
-.nier-tile:not([aria-selected="true"]) img { filter: var(--nier-soft-filter); }
-.nier-covers .nier-cover[aria-selected="true"] img,
-.nier-tile[aria-selected="true"] img { filter: none; }
 .nier-grid-info {
   flex: none;
   display: flex;
@@ -279,6 +274,12 @@ export const NIER_GRID_CSS = `
   width: 84px;
   height: 72px;
   object-fit: contain;
+  filter: var(--nier-ink-filter);
+}
+.nier-tile[aria-selected="true"] .nier-tile-icon img { filter: none; }
+/* Consoles noires sur carte sombre : éclaircies pour rester visibles. */
+.nier-root[data-nier-theme="dark"] .nier-tile:not([aria-selected="true"]) .nier-tile-icon img {
+  filter: grayscale(1) contrast(0.55) brightness(1.15) sepia(0.38);
 }
 .nier-tile[aria-selected="true"] .nier-tile-icon { animation: nier-float 2.4s ease-in-out infinite; }
 .nier-tile-icon svg {
