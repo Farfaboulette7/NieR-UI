@@ -21,7 +21,7 @@ import { catalogueReady, loadDetails, loadSheet, manualState, setOpenGame, setOp
 import { CatBoxArt, hasBox } from "../catalogue/boxArt";
 import { fullDetails, gamePageView } from "../catalogue/gamePage";
 import { readRightStick, useRightStick } from "./rightStick";
-import { updateSettings, useSettings, type NierSettings } from "./settings";
+import { nierTheme, updateSettings, useSettings, type NierSettings } from "./settings";
 import {
   formatLastPlayed,
   formatPlaytime,
@@ -470,6 +470,7 @@ export function LauncherPage() {
     // Plein écran, sous les autres pages Steam (z-index bas).
     <NierScreen zIndex={1} onAction={onAction}>
       <NierLayout
+        theme={nierTheme()}
         tabs={tabs}
         activeTabId={tabId}
         onTabChange={(id) => setTabId(id as TabId)}
@@ -505,11 +506,12 @@ export function LauncherPage() {
       >
         {listDetail.content}
       </NierLayout>
-      {intro !== null && <NierIntro key={intro} onDone={() => setIntro(null)} />}
+      {intro !== null && <NierIntro key={intro} theme={nierTheme()} onDone={() => setIntro(null)} />}
       {catGame && (
         // Même présentation que la page d'un jeu Steam (GamePanel) : nom du jeu en titre, pas d'onglets.
         <NierSlideOver key={catRom ?? undefined} closing={catClosing} instant={catInstantFor.current === catRom} onClosed={closeCatGame}>
           <NierLayout
+            theme={nierTheme()}
             title={catGame.title}
             status={<NierStatus time={time} battery={battery} wifi={wifi} bluetooth={bluetooth} />}
             menuTitle={catGame.menuTitle}
@@ -870,6 +872,7 @@ function systemView(
             playSfx(delta > 0 ? "volumeUp" : "volumeDown");
           },
         },
+        toggle("darkMode", t("darkMode"), settings.darkMode, t("darkModeDesc"), (darkMode) => updateSettings({ darkMode })),
         toggle("themeSteamMenus", t("themeSteam"), settings.themeSteamMenus, t("themeSteamDesc"), (themeSteamMenus) => updateSettings({ themeSteamMenus })),
         {
           id: "language",

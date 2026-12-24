@@ -15,6 +15,8 @@ function defaultLang(): Lang {
 export interface NierSettings {
   /** Habiller au style NieR le menu Steam (gauche) et l'accès rapide (droite). */
   themeSteamMenus: boolean;
+  /** Mode sombre : NieRDeck et les menus Steam habillés. */
+  darkMode: boolean;
   /** Volume des bruitages, 0 à 100. */
   sfxVolume: number;
   /** Volume de la musique de fond, 0 à 100. */
@@ -29,7 +31,7 @@ export interface NierSettings {
   language: Lang;
 }
 
-const DEFAULTS: NierSettings = { themeSteamMenus: true, sfxVolume: 60, musicVolume: 40, musicEnabled: true, musicShuffle: true, musicTrack: "", language: defaultLang() };
+const DEFAULTS: NierSettings = { themeSteamMenus: true, darkMode: false, sfxVolume: 60, musicVolume: 40, musicEnabled: true, musicShuffle: true, musicTrack: "", language: defaultLang() };
 
 const backendGet = callable<[], Partial<NierSettings> | null>("get_settings");
 const backendSet = callable<[settings: NierSettings], boolean>("set_settings");
@@ -40,6 +42,7 @@ const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
 export const getSettings = () => current;
+export const nierTheme = () => (current.darkMode ? "dark" : "light");
 
 /** Écoute les changements hors de React. Retourne la fonction de désabonnement. */
 export function onSettingsChange(listener: () => void): () => void {

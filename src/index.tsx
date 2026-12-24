@@ -8,7 +8,7 @@ import { HomeSwitch } from "./launcher/HomeSwitch";
 import { LauncherPage } from "./launcher/LauncherPage";
 import { NIER_ROUTE } from "./launcher/launcherState";
 import { NierIcon, setFarfaMenuEntry } from "./launcher/steamMainMenu";
-import { getSettings, loadSettings, onSettingsChange, updateSettings, useSettings } from "./launcher/settings";
+import { getSettings, loadSettings, nierTheme, onSettingsChange, updateSettings, useSettings } from "./launcher/settings";
 import { LANGS, t } from "./launcher/i18n";
 import { notifyIfUpdateAvailable, UpdatesSection } from "./launcher/Updates";
 import { registerSteamDocument, setSteamMenuTheme, themedWindows } from "./launcher/steamMenuTheme";
@@ -70,10 +70,13 @@ function QuickAccessPanel() {
 
 export default definePlugin(() => {
   // Le thème des menus suit le réglage (et attend qu'il soit chargé).
-  let menuTheme: boolean | null = null;
+  let menuTheme = "";
   const syncMenuTheme = () => {
     const on = getSettings().themeSteamMenus;
-    if (on !== menuTheme) setSteamMenuTheme((menuTheme = on));
+    const wanted = `${on} ${nierTheme()}`;
+    if (wanted === menuTheme) return;
+    menuTheme = wanted;
+    setSteamMenuTheme(on, nierTheme());
   };
   const stopSync = onSettingsChange(syncMenuTheme);
   void loadSettings();

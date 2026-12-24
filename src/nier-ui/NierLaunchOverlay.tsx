@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 import { NIER_CHROME_CSS } from "./chromeStyles";
 import { NIER_FONTS_CSS } from "./fonts";
-import { nierTokensCss } from "./tokens";
+import { nierTokensCss, type NierTheme } from "./tokens";
 import { NIER_OVERLAY_CSS } from "./overlayStyles";
 import { NierEmblem } from "./NierEmblem";
 
-const STYLES = NIER_FONTS_CSS + nierTokensCss(".nier-launch") + NIER_CHROME_CSS + NIER_OVERLAY_CSS;
+const STYLES = NIER_FONTS_CSS + NIER_CHROME_CSS + NIER_OVERLAY_CSS;
 
 /**
  * Écran « lancement en cours », posé au-dessus de tout (y compris des pages
@@ -17,8 +17,10 @@ export function NierLaunchOverlay({
   closing = false,
   hint,
   step,
+  theme,
 }: {
   heading: string;
+  theme?: NierTheme;
   title: string;
   /** Étape en cours (téléchargement de Proton…) : texte, taille, et avancée de 0 à 1 si connue. */
   step?: { label: string; size?: string; progress?: number };
@@ -29,7 +31,7 @@ export function NierLaunchOverlay({
 }) {
   return (
     <div className="nier-launch" data-closing={closing}>
-      <style>{STYLES}</style>
+      <style>{nierTokensCss(".nier-launch", theme) + STYLES}</style>
       <div className="nier-launch-panel">
         <NierEmblem className="nier-launch-emblem" />
         <div className="nier-launch-text">

@@ -10,6 +10,7 @@ import { formatSize, t } from "./i18n";
 import { launcherState, takeLaunchedFromNier } from "./launcherState";
 import { formatLastPlayed, formatPlaytime, getGame, launchGame, type SteamGame } from "./steamLibrary";
 import { useBattery, useBluetooth, useClock, useWifi } from "./useSystemStatus";
+import { nierTheme } from "./settings";
 
 /**
  * Page d'un jeu Steam : celle de Steam, sauf juste après un lancement depuis NieRDeck.
@@ -192,6 +193,7 @@ export function GamePanel({ appid, onBack, onOriginal, actionRef, footerExtra }:
 
   return (
     <NierLayout
+      theme={nierTheme()}
       title={game.name}
       status={<NierStatus time={time} battery={battery} wifi={wifi} bluetooth={bluetooth} />}
       menuTitle={panelFocus ? t("collectionsItem") : ""}

@@ -8,8 +8,7 @@
 
 export type NierTheme = "light" | "dark";
 
-export const nierTokensCss = (selector: string) => `
-${selector} {
+const LIGHT = `
   /* Palette (thème clair = menus du jeu) */
   --nier-high: #dad4bb;          /* beige principal (fond des panneaux) */
   --nier-high-mid: #b7b19c;      /* fond des boutons / items au repos */
@@ -57,25 +56,34 @@ ${selector} {
   /* Mise en page (écran Steam Deck 1280x800) */
   --nier-gutter: 40px;
   --nier-menu-width: 424px;
-}
 `;
 
-export const NIER_TOKENS_CSS = `${nierTokensCss(".nier-root")}
-/* Thème sombre (inversion high/low, cf. dark.scss) */
-.nier-root[data-nier-theme="dark"] {
-  --nier-high: #57544a;
-  --nier-high-mid: #5f5b50;
-  --nier-low: #dad4bb;
-  --nier-ink: #dad4bb;
-  --nier-high-trans: rgba(87, 84, 74, 0.6);
-  --nier-low-trans: rgba(218, 212, 187, 0.8);
-  --nier-bg: #3a382f;
-  --nier-grid-line: #423f36;
-  --nier-surface: #4a473e;
-  --nier-shadow: #2c2a24;
-  --nier-text: #dad4bb;
-  --nier-text-dim: #c9c3a8;
-  --nier-alert-text: #f0a58f;
-  --nier-on-low: #3a382f;
-}
+/** Mode sombre : le papier de nuit de FarfaLauncher (src/theme/nier.css). « high » (papier) devient
+ *  sombre et « low » (encre) devient claire. Texte atténué et alerte éclaircis : 4,5:1 sur un bouton. */
+const DARK = `
+  --nier-high: #2a2923;
+  --nier-high-mid: #3a3830;
+  --nier-mid: #8f8b78;
+  --nier-low: #cdc7ae;
+  --nier-ink: #d6d0b6;
+  --nier-alert: #d9785f;
+  --nier-text-dim: #b0ab95;
+  --nier-alert-text: #e8937c;
+
+  --nier-high-trans: rgba(42, 41, 35, 0.86);
+  --nier-low-trans: rgba(205, 199, 174, 0.6);
+  --nier-mid-trans: rgba(143, 139, 120, 0.4);
+
+  --nier-bg: #1c1b17;
+  --nier-grid-line: #22211c;
+  --nier-surface: #23221d;
+  --nier-shadow: #0d0c0a;
+  --nier-text: #d6d0b6;
+  --nier-on-low: #1c1b17;
+  --nier-ink-filter: grayscale(1) sepia(0.38) brightness(0.72);
+  --nier-soft-filter: sepia(0.2) saturate(0.85) contrast(0.85);
 `;
+
+export const nierTokensCss = (selector: string, theme: NierTheme = "light") => `${selector} {${LIGHT}${theme === "dark" ? DARK : ""}}`;
+
+export const NIER_TOKENS_CSS = nierTokensCss(".nier-root") + `.nier-root[data-nier-theme="dark"] {${DARK}}`;

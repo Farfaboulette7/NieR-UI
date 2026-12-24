@@ -13,7 +13,7 @@ import {
   playSectionClasses,
   quickAccessMenuClasses,
 } from "@decky/ui";
-import { NIER_FONTS_CSS, nierTokensCss } from "../nier-ui";
+import { NIER_FONTS_CSS, nierTokensCss, type NierTheme } from "../nier-ui";
 
 const STYLE_ID = "nierdeck-menu-theme";
 const MAIN = "#MainNavMenuContainer";
@@ -25,7 +25,7 @@ const cls = (map: Record<string, string> | undefined, key: string) => {
   return name ? `.${name.split(" ")[0]}` : null;
 };
 
-function buildCss(): string {
+function buildCss(tokens: string): string {
   const gd = gamepadDialogClasses as Record<string, string>;
   const qamTitle = cls(quickAccessMenuClasses as Record<string, string>, "Title");
   const qamHeader = cls(quickAccessMenuClasses as Record<string, string>, "HeaderContainer");
@@ -68,7 +68,7 @@ function buildCss(): string {
   return `
 ${NIER_FONTS_CSS}
 ${/* Variables posées à la racine : menus, boîtes de dialogue et pages de jeu en profitent */ ""}
-${nierTokensCss(":root")}
+${tokens}
 
 /* ---------- Menu principal (STEAM, à gauche) ---------- */
 ${MAIN} [role="menu"] {${paper} border-right: var(--nier-line) solid var(--nier-low) !important;}
@@ -138,7 +138,7 @@ ${focusedField.split(",").map((s) => `${s} *`).join(",")} {color: var(--nier-hig
 ${focusedField.split(",").map((s) => `${s}::before,${s}::after`).join(",")} {background: transparent !important; animation: none !important;}` : ""}
 ${/* Fonds sombres repérés par tagQamColors (contacts, discussions) : papier légèrement teinté */ ""}
 ${QAM} [${QAM_TAG}="dark"] {
-  background: rgba(183, 177, 156, 0.35) !important;
+  background: color-mix(in srgb, var(--nier-high-mid) 35%, transparent) !important;
   box-shadow: none !important;
   color: var(--nier-low) !important;
 }
@@ -214,10 +214,14 @@ ${D} [${TAG}="fill"] {
 // couleur calculée et on les marque d'un attribut, que le CSS habille.
 const TAG = "data-nierdeck-dialog";
 
+/** Nos propres couleurs sombres : à ne pas prendre pour celles de Steam. */
+let ownDark = new Set<string>();
+
 function parseRgb(color: string): [number, number, number, number] | null {
   const m = color.match(/rgba?\(([^)]+)\)/);
   if (!m) return null;
   const [r, g, b, a = "1"] = m[1].split(/[,\s/]+/).filter(Boolean);
+  if (ownDark.has([r, g, b].join())) return null;
   return [Number(r), Number(g), Number(b), Number(a)];
 }
 
@@ -264,6 +268,7 @@ ${cls(ps, "PlayBarLabel") ? `${cls(ps, "PlayBarLabel")} {color: var(--nier-mid) 
 ${cls(ps, "PlayBarDetailLabel") ? `${cls(ps, "PlayBarDetailLabel")} {color: var(--nier-low) !important;}` : ""}
 ${playButton ? `${playButton} {${idle}}` : ""}
 ${playButtonFocus ? `${playButtonFocus} {${selected}}` : ""}
+${playButton ? `:is(${playButton}) * {color: inherit !important;}` : ""}
 ${cls(ab, "PlayButtonContainer") ? `${cls(ab, "PlayButtonContainer")} {background: transparent !important; box-shadow: none !important;}` : ""}
 ${menuButton ? `${menuButton} {${idle}}\n${menuButton}.gpfocus, ${menuButton}:hover {${selected}}` : ""}
 ${scopes.length ? `${inScopes('[role="tablist"]')} {background: var(--nier-high-mid) !important; border-bottom: var(--nier-line) solid var(--nier-low) !important;}` : ""}
@@ -454,7 +459,7 @@ function inject() {
 export const themedWindows = () => themed;
 
 /** Active ou retire le thème. Les fenêtres ouvertes plus tard sont prises au passage suivant. */
-export function setSteamMenuTheme(on: boolean) {
+export function setSteamMenuTheme(on: boolean, theme: NierTheme = "light") {
   if (timer) clearInterval(timer);
   timer = null;
   themed = [];
@@ -469,7 +474,10 @@ export function setSteamMenuTheme(on: boolean) {
     return;
   }
   try {
-    css = buildCss();
+    const tokens = nierTokensCss(":root", theme);
+    const hex = theme === "dark" ? tokens.match(/#[0-9a-f]{6}/g) ?? [] : [];
+    ownDark = new Set(hex.map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)).join()));
+    css = buildCss(tokens);
   } catch (e) {
     console.error("[NieRDeck] thème des menus", e);
     return;

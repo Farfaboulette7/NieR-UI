@@ -83,7 +83,7 @@ export const NIER_OVERLAY_CSS = `
   font-family: var(--nier-font);
   letter-spacing: var(--nier-tracking);
   color: var(--nier-low);
-  background-color: rgba(209, 205, 183, 0.55);
+  background-color: color-mix(in srgb, var(--nier-bg) 55%, transparent);
   backdrop-filter: blur(16px) sepia(0.25);
   animation: nier-launch-in 300ms ease-out both;
 }

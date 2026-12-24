@@ -10,6 +10,7 @@ import { Router } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { NierHint, NierLaunchOverlay } from "../nier-ui";
 import { formatSize, t } from "./i18n";
+import { nierTheme } from "./settings";
 
 declare const SteamClient: any;
 declare const appStore: any;
@@ -206,6 +207,7 @@ export function LaunchScreen() {
       style={{ display: "contents" }}
     >
       <NierLaunchOverlay
+        theme={nierTheme()}
         heading={t("launchingHeading")}
         title={launch.name}
         closing={closing}
