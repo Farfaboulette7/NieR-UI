@@ -34,10 +34,6 @@ export interface TabView {
   hint?: (id: string) => string | undefined;
   /** B dans l'onglet (sortir d'une collection...). true si pris en charge. */
   back?: () => boolean;
-  /** Gauche / droite sur un item réglable (volume) ; true si pris en charge. */
-  adjust?: (id: string, delta: number) => boolean;
-  /** L'item sélectionné se règle avec gauche / droite (aide affichée). */
-  adjustable?: (id: string) => boolean;
   /** Item dont la zone de droite est une liste de choix : A y entre, haut/bas choisit, B en sort. */
   panel?: (id: string) => PanelDef | undefined;
   /** Barre au-dessus de la liste (filtres…), changée avec L2 / R2. */

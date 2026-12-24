@@ -148,43 +148,19 @@ export const NIER_LAYOUT_CSS = `
 .nier-body {
   display: grid;
   grid-template-columns: var(--nier-menu-width) minmax(0, 1fr);
-  gap: 40px;
+  grid-template-rows: minmax(0, 1fr);
+  column-gap: 20px;
   min-height: 0;
-  padding: 18px var(--nier-gutter);
+  padding: 18px var(--nier-gutter) 0;
 }
 
-/* Sous-onglets (L2 / R2) au-dessus du titre du menu : comme les onglets, en plus petit. */
-.nier-subtabs {
-  display: flex;
-  gap: 6px;
-  margin: 0 0 10px;
+.nier-body[data-bar="true"] {
+  grid-template-rows: auto minmax(0, 1fr);
+  padding-top: 0;
 }
-.nier-subtab {
-  flex: 1;
-  padding: 4px 10px;
-  font-size: 15px;
-  text-align: center;
-  letter-spacing: var(--nier-tracking-wide);
-  color: var(--nier-low);
-  background: var(--nier-high-mid);
-  border: solid var(--nier-low);
-  border-width: 0;
-  transition: background-color var(--nier-normal) var(--nier-ease), color var(--nier-fast) linear;
-}
-.nier-subtab[data-active="true"] {
-  background: var(--nier-low);
-  color: var(--nier-high);
-  border-width: var(--nier-line) 0;
-}
-
-.nier-section-title {
-  margin: 0 0 14px;
-  padding: 4px 14px;
-  font-size: 18px;
-  font-weight: var(--nier-weight);
-  letter-spacing: var(--nier-tracking-wide);
-  border: solid var(--nier-low);
-  border-width: var(--nier-line) 0;
+.nier-body > .nier-grid-bar {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
 }
 
 .nier-menu {
@@ -245,6 +221,10 @@ export const NIER_LAYOUT_CSS = `
 }
 .nier-menu-item-badge {
   flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 19px;
 }
 /* Curseur YoRHA (nier-selector.svg) qui oscille devant l'item actif */
@@ -265,17 +245,12 @@ export const NIER_LAYOUT_CSS = `
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background-color: var(--nier-high-trans);
-  box-shadow: var(--nier-drop) var(--nier-drop) 0 var(--nier-shadow);
+  border-left: var(--nier-line) solid var(--nier-mid-trans);
 }
 /* Jeu non installé : repère creux (une opacité rendrait le nom illisible). */
 .nier-menu-item[data-muted="true"] .nier-menu-item-mark {
   background: none;
   box-shadow: inset 0 0 0 1px currentColor;
-}
-.nier-detail[data-focused="true"] {
-  outline: calc(var(--nier-line) * 2) solid var(--nier-low);
-  outline-offset: 4px;
 }
 .nier-menu {
   transition: opacity var(--nier-fast) linear;
@@ -283,18 +258,21 @@ export const NIER_LAYOUT_CSS = `
 .nier-body:has(.nier-detail[data-focused="true"]) .nier-menu {
   opacity: 0.5;
 }
+/* Un seul curseur : il passe à droite avec la main. */
+.nier-body:has(.nier-detail[data-focused="true"]) .nier-menu-item::after { display: none; }
 .nier-detail-header {
-  padding: 7px 16px;
-  font-size: 20px;
-  letter-spacing: var(--nier-tracking-wide);
-  background-color: var(--nier-low);
-  color: var(--nier-high);
+  margin: 0;
+  padding: 8px 4px 8px 56px;
+  font-size: 26px;
+  font-weight: 400;
 }
 .nier-detail-content {
   flex: 1;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
-  padding: 20px;
+  scrollbar-width: none;
+  padding: 1px 4px 14px 56px; /* marge gauche : place du curseur */
   animation: nier-detail-in var(--nier-normal) var(--nier-ease);
 }
 

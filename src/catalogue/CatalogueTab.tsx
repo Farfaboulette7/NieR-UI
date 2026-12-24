@@ -12,9 +12,9 @@ import { ct, type CatKey } from "./i18n";
 import { promptText } from "./prompt";
 import { gamePageView, kindLabel } from "./gamePage";
 import { checkRa, loadRa, openRaProfile, raState } from "./store";
-import { myReportsView, myRequestsView, requestsCount, unreadReports } from "./community";
+import { myReportsView, myRequestsView, unreadReports } from "./community";
 import { friendsPresent, friendsView, newVersion, statsView, versionsView } from "./social";
-import { trophiesBadge, trophiesView } from "./trophies";
+import { trophiesView } from "./trophies";
 import { adjustLimit, downloadsCount, downloadsView, limitLabel } from "./extras";
 import {
   CAT_KINDS,
@@ -26,6 +26,7 @@ import {
   loadList,
   logout,
   matchesKind,
+  notifyCatalogue,
   setOpenGame,
   setOpenList,
   stepKind,
@@ -82,21 +83,10 @@ export function catalogueGameView(cat: CatState): TabView | null {
 }
 
 /** Écrans de l'onglet Amis ; les autres listes ouvertes sont dans l'onglet Jeux. */
-const SOCIAL_VIEWS: Record<string, () => TabView> = {
-  friends: friendsView,
-  trophies: trophiesView,
-  stats: statsView,
-  // Messages du joueur : ses signalements (discussions avec le support) et ses demandes de jeux.
-  "my-reports": myReportsView,
-  "my-requests": myRequestsView,
-  versions: versionsView,
-};
-export const isSocialList = (key: string | null) => !!key && key in SOCIAL_VIEWS;
-
 /** Onglet Jeux : consoles, puis jeux de la console ouverte (la page du jeu est à part). */
 export function catalogueView(cat: CatState): TabView {
   if (!cat.consoles) setTimeout(() => void loadConsoles(), 0);
-  const open = isSocialList(cat.openList) ? null : cat.openList;
+  const open = cat.openList;
   if (open === "downloads") return downloadsView();
   if (open) {
     const list = cat.lists[open];
@@ -212,31 +202,31 @@ export function catalogueView(cat: CatState): TabView {
   };
 }
 
-const SOCIAL_DESC = { friends: "friendsDesc", trophies: "trophiesDesc", stats: "statsDesc", "my-reports": "myReportsDesc", "my-requests": "myRequestsDesc", versions: "versionsDesc" } as const;
+/** Parties de l'onglet Amis (onglets L2 / R2) ; `news` : ce qui attend d'être vu. */
+const SOCIAL: { id: string; label: CatKey; view: () => TabView; news?: () => number }[] = [
+  { id: "friends", label: "friends", view: friendsView, news: friendsPresent },
+  { id: "trophies", label: "trophies", view: trophiesView },
+  { id: "stats", label: "stats", view: statsView },
+  { id: "my-reports", label: "pageGameReports", view: myReportsView, news: unreadReports },
+  { id: "my-requests", label: "tabRequests", view: myRequestsView },
+  { id: "versions", label: "tabVersions", view: versionsView, news: () => (newVersion() ? 1 : 0) },
+];
+let socialAt = 0;
+export const socialKey = () => SOCIAL[socialAt].id;
 
 /** Onglet Amis : amis, trophées, statistiques, messages et versions. */
-export function socialView(cat: CatState): TabView {
-  if (isSocialList(cat.openList)) return SOCIAL_VIEWS[cat.openList!]();
-  const items: NierMenuItem[] = [
-    { id: "friends", label: ct("friends"), badge: friendsPresent() ? `● ${friendsPresent()}` : undefined },
-    { id: "trophies", label: ct("trophies"), badge: trophiesBadge() },
-    { id: "stats", label: ct("stats") },
-    { id: "my-reports", label: ct("myReports"), badge: unreadReports() ? `● ${unreadReports()}` : undefined },
-    { id: "my-requests", label: ct("myRequests"), badge: requestsCount() ? String(requestsCount()) : undefined },
-    { id: "versions", label: ct("versions"), badge: newVersion() ? ct("badgeNewVersion") : cat.status?.data?.version },
-  ];
+export function socialView(): TabView {
   return {
-    menuTitle: ct("rootTitle"),
-    items,
-    detail: (id) => {
-      const item = items.find((i) => i.id === id) ?? items[0];
-      return { title: item.label, content: message(ct(SOCIAL_DESC[item.id as keyof typeof SOCIAL_DESC])) };
+    ...SOCIAL[socialAt].view(),
+    menuTitle: "",
+    sub: {
+      labels: SOCIAL.map((x) => `${ct(x.label)}${x.news?.() ? ` ● ${x.news()}` : ""}`),
+      active: socialAt,
+      step: (delta) => {
+        socialAt = (socialAt + delta + SOCIAL.length) % SOCIAL.length;
+        notifyCatalogue();
+      },
     },
-    activate: (id) => {
-      playSfx("confirm");
-      setOpenList(id);
-    },
-    hint: () => ct("openGame"),
   };
 }
 

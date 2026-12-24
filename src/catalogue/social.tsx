@@ -12,7 +12,7 @@ import { playSfx } from "../launcher/audio";
 import type { PanelDef, TabView } from "../launcher/tabView";
 import { locale } from "../launcher/i18n";
 import { ct } from "./i18n";
-import { catalogueState, notifyCatalogue, setOpenList, type CliResult } from "./store";
+import { catalogueState, notifyCatalogue, type CliResult } from "./store";
 
 declare const SteamClient: any;
 
@@ -26,12 +26,6 @@ const Text = ({ children }: { children: ReactNode }) => (
     {children}
   </p>
 );
-const back = () => {
-  playSfx("back");
-  setOpenList(null);
-  return true;
-};
-
 /** « 12 min », « 2 h », « 3 j ». */
 export function duration(fromUnix: number): string {
   const s = Math.max(0, Math.floor(Date.now() / 1000 - fromUnix));
@@ -169,12 +163,12 @@ export function friendsView(): TabView {
     ...list.map((f) => ({
       id: `f:${f.id}`,
       label: `${f.status === "en jeu" ? "▶ " : f.status === "en ligne" ? "● " : ""}${f.username}`,
-      badge: f.status === "en jeu" ? (f.game?.name ?? ct("frPlaying")) : f.status === "en ligne" ? ct("frOnline") : ct("frOffline"),
+      badge: f.status === "en jeu" ? (f.game?.name ?? ct("frPlaying")) : statusLine(f),
       muted: f.status === "hors ligne",
     })),
   ];
   return {
-    menuTitle: `${ct("friends")}${list.length ? ` · ${list.filter((f) => f.status !== "hors ligne").length}/${list.length}` : ""}`,
+    menuTitle: "",
     items,
     detail: (id) => {
       if (id === "hidden" || !id) {
@@ -202,7 +196,6 @@ export function friendsView(): TabView {
     },
     panel: (id) => (find(id) ? { rows: ["scroll"], activate: () => undefined, scroll: true } : undefined),
     hint: (id) => (id === "hidden" ? ct("frToggle") : find(id) ? ct("achBrowse") : undefined),
-    back,
   };
 }
 
@@ -293,7 +286,10 @@ function profileDetail(id: number, row?: string, extra: { label: string; value: 
   if (p.weekMs != null) fields.push({ label: ct("stWeek"), value: playtime(p.weekMs) });
   return (
     <div>
-      <NierGameDetail image={avatar ? [avatar] : []} imageAlt={p.username} compact fields={fields} />
+      <div className="nier-profile">
+        {avatar && <img src={avatar} alt={p.username} />}
+        <NierGameDetail art={false} fields={fields} />
+      </div>
       {p.me && (
         <>
           <NierOptionList options={[{ id: "hide", label: ct("stHide"), badge: p.hidden ? ct("yes") : ct("no"), active: p.hidden }] as NierOption[]} selectedId={row} />
@@ -321,11 +317,11 @@ export function statsView(): TabView {
   const meId = mine && typeof mine === "object" && "id" in mine ? mine.id : null;
   const items: NierMenuItem[] = [
     { id: "me", label: ct("stMe") },
-    ...rows.map((r, i) => ({ id: `p:${r.id}`, label: `${i + 1}. ${r.username}${r.id === meId ? ` ${ct("you")}` : ""}`, badge: playtime(r.totalMs) })),
+    ...rows.map((r, i) => ({ id: `p:${r.id}`, label: `${i + 1}. ${r.username}${r.id === meId ? ` ${ct("you")}` : ""}`, badge: playtime(r.totalMs).replace(/ h .*/, " h") })),
   ];
   const idOf = (id?: string) => (id === "me" || !id ? 0 : Number(id.slice(2)));
   return {
-    menuTitle: ct("stats"),
+    menuTitle: "",
     items,
     detail: (id, row) => {
       const pid = idOf(id);
@@ -347,7 +343,6 @@ export function statsView(): TabView {
       const p = profiles[idOf(id) === meId ? 0 : idOf(id)];
       return p && typeof p === "object" && "me" in p && p.me ? ct("choose") : ct("achBrowse");
     },
-    back,
   };
 }
 
@@ -398,7 +393,7 @@ export function versionsView(): TabView {
   const list = Array.isArray(notes) ? notes : [];
   const find = (id?: string) => list.find((n) => `v:${n.version}` === id);
   return {
-    menuTitle: ct("versions"),
+    menuTitle: "",
     items: list.map((n): NierMenuItem => ({ id: `v:${n.version}`, label: `v${n.version}`, badge: n.version === current ? ct("vInstalled") : undefined })),
     detail: (id) => {
       const n = find(id);
@@ -429,6 +424,5 @@ export function versionsView(): TabView {
     // A : la zone de droite défile (↑ ↓), les notes peuvent être longues.
     panel: (id) => (find(id) ? { rows: ["scroll"], activate: () => undefined, scroll: true } : undefined),
     hint: (id) => (find(id) ? ct("achBrowse") : undefined),
-    back,
   };
 }

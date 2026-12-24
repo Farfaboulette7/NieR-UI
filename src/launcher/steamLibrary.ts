@@ -122,7 +122,7 @@ function readPlaytime(a: any, appid: number): number {
 // d'un autre PC du réseau : ceux du Deck ont une entrée locale (client "0") dans
 // per_client_data / local_per_client_data ; ceux d'un autre PC n'ont que ce PC.
 
-/** Pour Système → Diagnostic : ce que NieRDeck sait des jeux présents sur le Deck. */
+/** Pour Réglages → Mises à jour : ce que NieRDeck sait des jeux présents sur le Deck. */
 export function libraryDiagnostic(): { shortcuts: string } {
   let local = 0;
   let remote = 0;

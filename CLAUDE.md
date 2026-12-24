@@ -51,7 +51,9 @@ depuis le bouton du panneau d'accès rapide.
 - `src/nier-ui/` : couche visuelle **sans import Decky**, pour pouvoir la réutiliser ailleurs.
 - Accueil, consoles et listes de jeux : grilles (`src/nier-ui/NierGrid.tsx`), demandées par `grid` dans un
   `TabView` ; le curseur s'y déplace avec `gridStep.ts` (`npm test`). Page d'un jeu : `NierPage.tsx`, demandée par `page`
-  (boutons, puis partie ouverte avec ses voisines en onglets L2 / R2). Les autres écrans gardent le menu et la zone de droite.
+  (boutons, puis partie ouverte avec ses voisines en onglets L2 / R2). Réglages, Amis,
+  collections : menu et zone de droite ; une entrée de Réglages est un groupe de lignes (`SettingGroup` dans
+  `LauncherPage.tsx`), les parties d'Amis sont la liste `SOCIAL` de `CatalogueTab.tsx`.
 - `src/launcher/` : données Steam, manette, audio, thème Steam, réglages, traductions (`i18n.ts`).
 - `src/catalogue/` + `catalogue.py` : onglet Catalogue, qui appelle le moteur installé dans
   `~/homebrew/data/NieRDeck/bin/`.

@@ -11,7 +11,7 @@ export type { NierGameDetailProps, NierField } from "./NierGameDetail";
 export { NierAchievementList } from "./NierAchievementList";
 export { NierPeopleList } from "./NierPeopleList";
 export type { NierPerson, NierPeopleListProps } from "./NierPeopleList";
-export { NierMeter } from "./NierMeter";
+export { NierGauge, NierMeter } from "./NierMeter";
 export { NierOptionList } from "./NierOptionList";
 export type { NierOption, NierOptionListProps } from "./NierOptionList";
 export { NierNowPlaying } from "./NierNowPlaying";

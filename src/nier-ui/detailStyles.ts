@@ -214,6 +214,35 @@ export const NIER_DETAIL_CSS = `
 .nier-meter + .nier-options {
   margin-top: 12px;
 }
+.nier-option .nier-meter-cells {
+  flex: none;
+  width: 250px;
+}
+.nier-option .nier-meter-cell {
+  height: 16px;
+  border-color: currentColor;
+}
+.nier-option .nier-meter-cell[data-on="true"] { background-color: currentColor; }
+/* Largeur fixe : la jauge ne bouge pas quand « 100 % » devient « 90 % ». */
+.nier-option .nier-meter-cells + .nier-option-badge {
+  width: 64px;
+  text-align: right;
+}
+.nier-gauge { margin-bottom: 16px; }
+/* Avatar et chiffres d'un joueur, côte à côte. */
+.nier-profile {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 14px;
+}
+.nier-profile > img {
+  flex: none;
+  width: 150px;
+  height: 150px;
+  object-fit: cover;
+}
+.nier-profile > .nier-game { flex: 1; }
 
 /* ---------- Liste de choix (zone de droite) ---------- */
 .nier-options {
@@ -271,12 +300,7 @@ export const NIER_DETAIL_CSS = `
   flex: none;
   font-size: 18px;
 }
-.nier-options-title {
-  margin: 18px 0 8px;
-  font-size: 18px;
-  letter-spacing: var(--nier-tracking-wide);
-  color: var(--nier-text-dim);
-}
+.nier-game + .nier-options { margin-top: 12px; }
 
 .nier-game-description {
   margin: 0;

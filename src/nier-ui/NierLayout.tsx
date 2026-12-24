@@ -59,7 +59,7 @@ export interface NierLayoutProps {
   /** Page d'un jeu, idem. */
   page?: NierPageView;
 
-  /** Bandeau sombre au-dessus de la zone de détail. */
+  /** Titre au-dessus de la zone de détail. */
   detailTitle?: string;
   /** La zone de droite a la main (défilement) : elle est encadrée, le menu s'estompe. */
   detailFocused?: boolean;
@@ -305,18 +305,9 @@ export function NierLayout({
         )}
       </main>
       ) : (
-      <main className="nier-body">
+      <main className="nier-body" data-bar={!!(menuTitle || subTabs)}>
+        {(menuTitle || subTabs) && bar}
         <nav className="nier-menu">
-          {subTabs && (
-            <div className="nier-subtabs" role="tablist">
-              {subTabs.labels.map((l, i) => (
-                <span key={l} role="tab" aria-selected={i === subTabs.active} className="nier-subtab" data-active={i === subTabs.active}>
-                  {l}
-                </span>
-              ))}
-            </div>
-          )}
-          {menuTitle && <h2 className="nier-section-title">{menuTitle}</h2>}
           <ul className="nier-menu-list" role="listbox" ref={listRef} onScroll={win.onScroll}>
             {/* Longue liste : seules les lignes autour du curseur sont dessinées ; les
                 espaces gardent la hauteur (et la barre de défilement) de la liste entière. */}
@@ -329,7 +320,7 @@ export function NierLayout({
         </nav>
 
         <section className="nier-detail" data-focused={detailFocused}>
-          {detailTitle && <div className="nier-detail-header">{detailTitle}</div>}
+          {detailTitle && <h2 className="nier-detail-header">{detailTitle}</h2>}
           {/* La clé rejoue l'animation d'entrée à chaque changement d'item. */}
           <div className="nier-detail-content" key={activeItemId} ref={detailRef}>
             {children}

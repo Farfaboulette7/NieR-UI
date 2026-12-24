@@ -14,7 +14,7 @@ import type { PanelDef, TabView } from "../launcher/tabView";
 import { locale } from "../launcher/i18n";
 import { ct, type CatKey } from "./i18n";
 import { promptText } from "./prompt";
-import { notifyCatalogue, setOpenList, type CliResult } from "./store";
+import { catalogueState, loadConsoles, notifyCatalogue, type CliResult } from "./store";
 import { activateRequestRow, adjustRequest, requestAdjustable, requestDetail, requestRows } from "./extras";
 
 const call = callable<[args: (string | number)[]], CliResult<any>>("catalogue_call");
@@ -482,9 +482,9 @@ function conversation(r: MyReport, row?: string): ReactNode {
         items={msgs.map((m) => ({ id: m.id, name: m.who, description: m.text, achieved: true, note: dateOf(m.at) }))}
       />
       {notes.length > 0 && <Text>{notes.join("\n")}</Text>}
-      {r.messages !== undefined && (
+      {canReply && (
         <NierOptionList
-          options={[{ id: "reply", label: replying[r.id] ? ct("sending") : canReply ? ct("replyRow") : ct("replyWait") }]}
+          options={[{ id: "reply", label: replying[r.id] ? ct("sending") : ct("replyRow") }]}
           selectedId={row}
         />
       )}
@@ -513,7 +513,7 @@ export function myReportsView(): TabView {
   const reports = d ? [...d.reports].sort((a, b) => b.updatedAt - a.updatedAt) : [];
   const find = (id?: string) => reports.find((r) => `r:${r.id}` === id);
   return {
-    menuTitle: `${ct("myReports")}${reports.length ? ` · ${reports.length}` : ""}`,
+    menuTitle: "",
     items: reports.map(
       (r): NierMenuItem => ({ id: `r:${r.id}`, label: `${d && unreadReport(r, d.seen) ? "● " : ""}${r.game ?? `#${r.rom ?? "?"}`}`, badge: reportStatus(r.status) }),
     ),
@@ -543,11 +543,6 @@ export function myReportsView(): TabView {
       } satisfies PanelDef;
     },
     hint: (id) => (find(id) ? ct("readHint") : undefined),
-    back: () => {
-      playSfx("back");
-      setOpenList(null);
-      return true;
-    },
   };
 }
 
@@ -556,7 +551,7 @@ function conversationRows(r: MyReport): string[] {
   if (r.description) rows.push("m:desc");
   if (r.reponse || !PENDING.includes(r.status)) rows.push("m:rep");
   (r.messages ?? []).forEach((_, i) => rows.push(`m:${i}`));
-  if (r.messages !== undefined) rows.push("reply");
+  if (r.messages !== undefined && !PENDING.includes(r.status)) rows.push("reply");
   return rows;
 }
 
@@ -584,16 +579,14 @@ async function loadMyRequests() {
   notifyCatalogue();
 }
 
-export function requestsCount(): number | undefined {
-  return Array.isArray(myRequests) ? myRequests.length : undefined;
-}
-
 export function myRequestsView(): TabView {
   if (myRequests === undefined) setTimeout(() => void loadMyRequests(), 0);
+  // Choix de la console d'une demande.
+  if (!catalogueState().consoles) setTimeout(() => void loadConsoles(), 0);
   const list = Array.isArray(myRequests) ? [...myRequests].sort((a, b) => b.updatedAt - a.updatedAt) : [];
   const find = (id?: string) => list.find((q) => `q:${q.id}` === id);
   return {
-    menuTitle: `${ct("myRequests")}${list.length ? ` · ${list.length}` : ""}`,
+    menuTitle: "",
     items: [{ id: "new", label: ct("requestGame") }, ...list.map((q): NierMenuItem => ({ id: `q:${q.id}`, label: q.name, badge: requestStatus(q.status) }))],
     detail: (id, row) => {
       if (id === "new" || !id) return { title: ct("requestGame"), content: requestDetail(row) };
@@ -631,10 +624,5 @@ export function myRequestsView(): TabView {
           } satisfies PanelDef)
         : undefined,
     hint: (id) => (id === "new" || !id ? ct("choose") : undefined),
-    back: () => {
-      playSfx("back");
-      setOpenList(null);
-      return true;
-    },
   };
 }

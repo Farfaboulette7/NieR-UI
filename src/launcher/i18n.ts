@@ -1,5 +1,5 @@
 // Textes de l'interface, en français et en anglais. La langue suit le réglage
-// « Langue » (Système) ; par défaut, celle du Deck.
+// « Langue » (Réglages) ; par défaut, celle du Deck.
 // t("clé", { nom: valeur }) remplace les {nom} du texte.
 import { getSettings, type Lang } from "./settings";
 
@@ -43,7 +43,6 @@ const fr = {
   // Onglets du launcher
   tabLibrary: "Bibliothèque",
   tabCollections: "Collections",
-  tabSystem: "Système",
 
   // Listes de jeux
   installedGames: "Jeux installés",
@@ -81,7 +80,11 @@ const fr = {
   steamAccountMissing: "Compte Steam introuvable.",
 
   // Système
-  settings: "Paramètres",
+  sound: "Son",
+  pickTrack: "Choisir un morceau",
+  brightnessHelp: "← → : régler la luminosité de l'écran.",
+  connectionHelp: "A : activer ou couper.",
+  storageLeft: "{free} libres",
   themeSteam: "Thème NieR de Steam",
   themeSteamDesc: "Habille le menu STEAM, l'accès rapide, les boîtes de dialogue et les pages de jeu aux couleurs YoRHA.",
   themedWindows: "Fenêtres habillées : {list}",
@@ -93,7 +96,6 @@ const fr = {
   sfxVolume: "Volume des bruitages",
   musicVolume: "Volume de la musique",
   sfxShort: "Bruitages",
-  musicShort: "Musique",
   volumeHelp: "← → : régler le volume, par pas de 10 %.",
   noSfx: "Aucun bruitage NieR trouvé. Ils viennent de l'extension Decky « Audio Loader » et de son pack « Decky Automata » : NieRDeck peut les installer pour toi.",
   sfxSource: "Bruitages",
@@ -108,7 +110,7 @@ const fr = {
   musicDisabled: "Musique désactivée",
   paused: "pause",
   tracks: "Morceaux",
-  tracksHelp: "A : choisir un morceau parmi les {n}, ou régler la lecture. Y : pause / lecture, Y maintenu : morceau suivant.",
+  tracksHelp: "{n} morceaux. A : en choisir un. Y : pause / lecture, Y maintenu : morceau suivant.",
   backgroundMusic: "Musique de fond",
   shuffle: "Lecture aléatoire",
   updates: "Mises à jour",
@@ -120,12 +122,6 @@ const fr = {
   githubError: "Impossible de joindre GitHub ({error}).",
   updateAvailable: "A : installer la nouvelle version (Decky demande une confirmation).",
   upToDate: "NieRDeck est à jour. A : vérifier à nouveau.",
-  steamSettings: "Paramètres Steam",
-  nierOptions: "Options NieRDeck",
-  optionsHelp: "A : choisir une option, puis A pour l'activer ou la désactiver.",
-  volume: "Volume",
-  connectivity: "Connexions",
-  storage: "Stockage",
   internalDrive: "Disque interne",
   sdCard: "Carte microSD",
   storageFree: "{free} libres sur {total}",
@@ -133,9 +129,6 @@ const fr = {
   display: "Affichage",
   brightness: "Luminosité",
   openSteamSettings: "Ouvrir les paramètres Steam",
-  steamSettingsHelp: "A : régler le Wi-Fi, le Bluetooth, le mode avion ou la luminosité (← →).",
-  diagnostic: "Diagnostic",
-  diagnosticDesc: "Ce que NieRDeck lit de Steam et de Decky. Utile pour signaler un problème.",
   diagShortcuts: "Raccourcis du Deck",
   diagRemote: "d'un autre PC, ignorés",
   steamSettingsDesc: "Ouvre les paramètres du Steam Deck : réseau, affichage, son, contrôleur…",
@@ -219,7 +212,6 @@ const en: Record<StringKey, string> = {
 
   tabLibrary: "Library",
   tabCollections: "Collections",
-  tabSystem: "System",
 
   installedGames: "Installed games",
   noInstalledGames: "No installed games.",
@@ -253,7 +245,11 @@ const en: Record<StringKey, string> = {
   comingSoon: "Coming soon",
   steamAccountMissing: "Steam account not found.",
 
-  settings: "Settings",
+  sound: "Sound",
+  pickTrack: "Pick a track",
+  brightnessHelp: "← →: set the screen brightness.",
+  connectionHelp: "A: turn on or off.",
+  storageLeft: "{free} free",
   themeSteam: "NieR theme for Steam",
   themeSteamDesc: "Dresses the STEAM menu, quick access menu, dialogs and game pages in YoRHA colors.",
   themedWindows: "Themed windows: {list}",
@@ -265,7 +261,6 @@ const en: Record<StringKey, string> = {
   sfxVolume: "Sound effects volume",
   musicVolume: "Music volume",
   sfxShort: "Sound effects",
-  musicShort: "Music",
   volumeHelp: "← → : adjust the volume in steps of 10%.",
   noSfx: "No NieR sound effects found. They come from the Decky plugin “Audio Loader” and its “Decky Automata” pack: NieRDeck can install them for you.",
   sfxSource: "Sound effects",
@@ -280,7 +275,7 @@ const en: Record<StringKey, string> = {
   musicDisabled: "Music turned off",
   paused: "paused",
   tracks: "Tracks",
-  tracksHelp: "A: pick one of the {n} tracks, or change playback. Y: pause / play, hold Y: next track.",
+  tracksHelp: "{n} tracks. A: pick one. Y: pause / play, hold Y: next track.",
   backgroundMusic: "Background music",
   shuffle: "Shuffle",
   updates: "Updates",
@@ -292,12 +287,6 @@ const en: Record<StringKey, string> = {
   githubError: "Couldn't reach GitHub ({error}).",
   updateAvailable: "A: install the new version (Decky asks for confirmation).",
   upToDate: "NieRDeck is up to date. A: check again.",
-  steamSettings: "Steam settings",
-  nierOptions: "NieRDeck options",
-  optionsHelp: "A: pick an option, then A to turn it on or off.",
-  volume: "Volume",
-  connectivity: "Connections",
-  storage: "Storage",
   internalDrive: "Internal drive",
   sdCard: "microSD card",
   storageFree: "{free} free of {total}",
@@ -305,9 +294,6 @@ const en: Record<StringKey, string> = {
   display: "Display",
   brightness: "Brightness",
   openSteamSettings: "Open Steam settings",
-  steamSettingsHelp: "A: change Wi-Fi, Bluetooth, airplane mode or brightness (← →).",
-  diagnostic: "Diagnostics",
-  diagnosticDesc: "What NieRDeck reads from Steam and Decky. Useful to report a problem.",
   diagShortcuts: "Deck shortcuts",
   diagRemote: "from another PC, ignored",
   steamSettingsDesc: "Opens the Steam Deck settings: network, display, audio, controller…",

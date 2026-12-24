@@ -11,7 +11,7 @@ import { isoDate, REVIEW_TITLE, scoreLine, scoresOf } from "./community";
 import { locale } from "../launcher/i18n";
 import { ct } from "./i18n";
 import { duration, playtime } from "./social";
-import { formatDate, imageUrl, notifyCatalogue, setOpenGame, setOpenList, useCatalogue, type CliResult } from "./store";
+import { formatDate, imageUrl, notifyCatalogue, setOpenGame, useCatalogue, type CliResult } from "./store";
 
 const call = callable<[args: (string | number)[]], CliResult<any>>("catalogue_call");
 const callText = callable<[args: (string | number)[], text: string], CliResult<any>>("catalogue_call_text");
@@ -377,12 +377,6 @@ function message(): string {
   return ct(view.data ? "trNone" : "trUnavailable");
 }
 
-/** Nombre de trophées obtenus, pour l'entrée de l'onglet. */
-export function trophiesBadge(): string | undefined {
-  const d = fresh()?.data;
-  return d?.trophies.length ? `${Object.values(d.mine).filter((p) => p.obtained).length}/${d.trophies.length}` : undefined;
-}
-
 export function trophiesView(): TabView {
   const v = fresh();
   // Par jeu, dans l'ordre des trophées choisi par l'administrateur.
@@ -390,7 +384,7 @@ export function trophiesView(): TabView {
   const shown = v?.data?.trophies.filter((t) => !t.archived || v.data!.mine[t.id]) ?? [];
   const list = [...new Set(shown.map((t) => t.rom))].flatMap((rom) => shown.filter((t) => t.rom === rom));
   return {
-    menuTitle: ct("trophies"),
+    menuTitle: "",
     items: [
       ...list.map((t): NierMenuItem => ({ id: `t:${t.id}`, label: t.title, badge: badgeOf(v!, t), muted: !v!.data!.mine[t.id]?.obtained })),
       ...ACTIVITY.filter((id) => activityRows(v, id).size).map((id): NierMenuItem => ({ id, label: ct(id) })),
@@ -417,11 +411,6 @@ export function trophiesView(): TabView {
       return t && rows.length ? { rows, activate: (row) => activate(t, row) } : undefined;
     },
     hint: (id) => (find(v, id) ? ct("openGame") : activityRows(v, id).size ? ct("achBrowse") : undefined),
-    back: () => {
-      playSfx("back");
-      setOpenList(null);
-      return true;
-    },
   };
 }
 

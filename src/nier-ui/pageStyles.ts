@@ -63,7 +63,8 @@ export const NIER_PAGE_CSS = `
   animation: nier-detail-in var(--nier-normal) var(--nier-ease);
 }
 /* Le curseur YoRHA devant la ligne choisie, comme dans les menus. */
-.nier-page-content .nier-option[data-selected="true"]::after {
+.nier-page-content .nier-option[data-selected="true"]::after,
+.nier-detail-content .nier-option[data-selected="true"]::after {
   content: "";
   position: absolute;
   left: -46px;

@@ -1,21 +1,21 @@
 import { Navigation, Router } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { nierGridMove, NierGameDetail, NierHint, NierImage, NierIntro, NierLayout, NierMeter, NierOptionList, NierSlideOver, NierStatus, type NierGridView, type NierMenuItem, type NierOption } from "../nier-ui";
+import { nierGridMove, NierGameDetail, NierHint, NierImage, NierIntro, NierLayout, NierGauge, NierOptionList, NierSlideOver, NierStatus, type NierGridView, type NierMenuItem, type NierOption } from "../nier-ui";
 import { currentTrackId, loadMedia, playSfx, playTrack, useMedia, useNowPlaying, type NowPlaying } from "./audio";
 import { MusicFooter } from "./MusicFooter";
 import { GamePanel, openOriginalPage } from "./GamePage";
 import { setupNierSounds, useSfxSetup } from "./sfxSetup";
 import { setAirplaneMode, setBluetooth, setBrightness, setWifi, useSteamSystem, useStorage, type SteamSystemState, type StorageDrive } from "./steamSystem";
 import { hasSteamGridDb } from "./collections";
-import { formatSize, LANGS, t, type StringKey } from "./i18n";
+import { formatSize, LANGS, t } from "./i18n";
 import { launcherState } from "./launcherState";
 import { stepIndex, type NierAction, type NierActionHandler } from "./GamepadRoot";
 import { NierScreen } from "./NierScreen";
 import type { TabView } from "./tabView";
 import { ManualReader, manualAction } from "../catalogue/ManualReader";
 import { activateSupportRow, supportDetail, supportInfo, supportRows } from "../catalogue/extras";
-import { catalogueSettingsDetail, catalogueSettingsId, catalogueSettingsItem, catalogueSettingsPanel, catalogueGameView, catalogueView, gamesCount, isSocialList, socialView } from "../catalogue/CatalogueTab";
+import { catalogueSettingsDetail, catalogueSettingsId, catalogueSettingsItem, catalogueSettingsPanel, catalogueGameView, catalogueView, gamesCount, socialKey, socialView } from "../catalogue/CatalogueTab";
 import { ct } from "../catalogue/i18n";
 import { catalogueReady, loadDetails, loadSheet, manualState, setOpenGame, setOpenList, useCatalogue } from "../catalogue/store";
 import { CatBoxArt, hasBox } from "../catalogue/boxArt";
@@ -128,7 +128,7 @@ export function LauncherPage() {
   // Jeux hors Steam : ouverts depuis l'onglet Jeux, ou tout l'onglet sans serveur.
   const steamOpen = tabId === "games" && (!catReady || cat.openList === "steam");
   // Liste du serveur ouverte dans l'onglet affiché (Jeux et Amis ont chacun les leurs).
-  const catList = catReady && !steamOpen && (tabId === "games" || tabId === "social") && isSocialList(cat.openList) === (tabId === "social") ? cat.openList : null;
+  const catList = !catReady || steamOpen ? null : tabId === "games" ? cat.openList : tabId === "social" ? socialKey() : null;
   // Jeu FarfaLauncher ouvert depuis Récents ou Steam (son raccourci) : la même page que dans
   // Farfa project, pas celle d'un jeu Steam. Gardée hors du composant (retour après une partie).
   const [farfaPage, setFarfaPageState] = useState(remembered.farfaPage);
@@ -242,7 +242,7 @@ export function LauncherPage() {
   } else if (tabId === "games") {
     view = catalogueView(cat);
   } else if (tabId === "social" && catReady) {
-    view = socialView(cat);
+    view = socialView();
   } else if (musicOpen) {
     view = {
       ...musicView(settings, media, nowPlaying),
@@ -328,7 +328,7 @@ export function LauncherPage() {
         return true;
       case "prevSub":
       case "nextSub":
-        return !view.page;
+        return !view.sub; // les onglets répondent aussi depuis la zone de droite
       case "prevTab":
       case "nextTab":
         setPanel(null);
@@ -378,8 +378,8 @@ export function LauncherPage() {
     if (overlay) return overlay.closing || (overlayAction.current?.(action, repeat) ?? true);
     if (catGame && catClosing) return true;
     if (panelRow !== undefined && onPanelAction(action, repeat)) return true;
-    // → entre dans le panneau, sauf sur un item réglable (volume) où il sert à régler.
-    if (current && panelDef?.rows.length && (action === "confirm" || (action === "right" && !view.adjustable?.(current.id)))) {
+    // A ou → : entre dans le panneau.
+    if (current && panelDef?.rows.length && (action === "confirm" || action === "right")) {
       playSfx("focus");
       setPanel({ tabKey, itemId: current.id, row: panelDef.initial ?? panelDef.rows[0] });
       return true;
@@ -439,7 +439,6 @@ export function LauncherPage() {
       case "right": {
         if (!current) return true;
         if (view.grid) return moveInGrid(view.grid, action);
-        view.adjust?.(current.id, action === "left" ? -1 : 1);
         return true;
       }
       default:
@@ -495,7 +494,6 @@ export function LauncherPage() {
             panelFooter
           ) : (
             <>
-              {listCurrent && listView.adjustable?.(listCurrent.id) && <NierHint button="LEFTRIGHT" label={t("adjust")} />}
               {listHint && <NierHint button="A" label={listHint} />}
               {listCurrent && listView.secondaryHint?.(listCurrent.id) && <NierHint button="X" label={listView.secondaryHint(listCurrent.id)!} />}
               {listCurrent && listView.jumpHint && <NierHint button="RSTICK" label={listView.jumpHint} />}
@@ -659,10 +657,6 @@ function collectionsView(collections: SteamCollection[], open: (id: string) => v
 
 // ───────────── Système : réglages de l'extension ─────────────
 
-const TOGGLES: { id: "themeSteamMenus"; label: StringKey; description: StringKey }[] = [
-  { id: "themeSteamMenus", label: "themeSteam", description: "themeSteamDesc" },
-];
-
 interface UpdateState {
   status: UpdateStatus | null;
   checking: boolean;
@@ -697,15 +691,8 @@ function useUpdateStatus(enabled: boolean): UpdateState {
 const VOLUME_STEP = 10;
 const BRIGHTNESS_STEP = 0.05;
 const formatTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-const VOLUMES: { id: "sfxVolume" | "musicVolume"; label: StringKey; title: StringKey }[] = [
-  { id: "sfxVolume", label: "sfxVolume", title: "sfxShort" },
-  { id: "musicVolume", label: "musicVolume", title: "musicShort" },
-];
-
 type Media = ReturnType<typeof useMedia>;
 
-/** Titre de section dans la zone de droite. */
-const Section = ({ children }: { children: ReactNode }) => <div className="nier-options-title">{children}</div>;
 const Text = ({ children }: { children: ReactNode }) => (
   <p className="nier-game-description" style={{ margin: "6px 0 12px" }}>
     {children}
@@ -725,77 +712,65 @@ const trackLabel = (x: { number: number | null; title: string }) => `${x.number 
 
 // ───────────── Musique : musiques de fond de NieRDeck ─────────────
 
-/** Onglet Musique : réglages en tête de liste, puis les morceaux (A en joue un). */
+/** Réglages › Son › Choisir un morceau : la liste des musiques (A en joue une). */
 function musicView(settings: NierSettings, media: Media, now: NowPlaying): TabView {
   const tracks = media?.music ?? [];
   // media vaut null tant que le backend n'a pas répondu : « chargement », pas « aucune musique ».
   const noMusic = media ? t("noMusic", { dir: media.musicDir ?? "~/Music/NieRDeck" }) : ct("loading");
   const playing = now.track;
-  const items: NierMenuItem[] = [
-    { id: "music", label: t("backgroundMusic"), badge: settings.musicEnabled ? t("on") : t("off") },
-    { id: "shuffle", label: t("shuffle"), badge: settings.musicShuffle ? t("yes") : t("no") },
-    { id: "musicVolume", label: t("musicVolume"), badge: settings.musicVolume ? `${settings.musicVolume} %` : t("muted") },
-    ...(tracks.length
-      ? tracks.map((x) => ({ id: `t:${x.id}`, label: trackLabel(x), badge: playing?.id === x.id ? (now.playing ? "▶" : "Ⅱ") : undefined }))
-      : media
-        ? [{ id: "reload", label: t("reloadMusic") }]
-        : []),
-  ];
+  const items: NierMenuItem[] = tracks.length
+    ? tracks.map((x) => ({ id: `t:${x.id}`, label: trackLabel(x), badge: playing?.id === x.id ? (now.playing ? "▶" : "Ⅱ") : undefined }))
+    : media
+      ? [{ id: "reload", label: t("reloadMusic") }]
+      : [];
   const progress = () => {
     const pct = now.duration ? Math.round((now.position / now.duration) * 100) : 0;
     return (
-      <div className="nier-ach-progress">
-        <div className="nier-ach-progress-label">
-          <span>{playing && settings.musicEnabled ? trackLabel(playing) : t("musicDisabled")}</span>
-          <span>{playing ? `${formatTime(now.position)} / ${formatTime(now.duration)}${now.playing ? "" : ` · ${t("paused")}`}` : ""}</span>
-        </div>
-        <div className="nier-ach-progress-bar">
-          <div className="nier-ach-progress-fill" style={{ width: `${pct}%` }} />
-        </div>
-      </div>
+      <NierGauge
+        label={playing && settings.musicEnabled ? trackLabel(playing) : t("musicDisabled")}
+        value={playing ? `${formatTime(now.position)} / ${formatTime(now.duration)}${now.playing ? "" : ` · ${t("paused")}`}` : ""}
+        percent={pct}
+      />
     );
   };
   return {
     menuTitle: `${t("tabMusic")}${tracks.length ? ` · ${tracks.length}` : ""}`,
     items,
-    detail: (id) => {
+    detail: () => {
       if (!tracks.length) return { title: t("tabMusic"), content: <NierGameDetail art={false} description={noMusic} /> };
-      const help =
-        id === "music" ? t("musicToggleHelp") : id === "shuffle" ? t("shuffleHelp") : id === "musicVolume" ? t("volumeHelp") : t("tracksHelp", { n: tracks.length });
       return {
-        title: id?.startsWith("t:") ? (tracks.find((x) => `t:${x.id}` === id)?.title ?? t("nowPlaying")) : t("nowPlaying"),
+        title: t("nowPlaying"),
         content: (
           <div>
             {progress()}
-            {id === "musicVolume" && <NierMeter label={t("musicVolume")} value={settings.musicVolume} mutedLabel={t("muted")} />}
-            <Text>{help}</Text>
+            <Text>{t("tracksHelp", { n: tracks.length })}</Text>
           </div>
         ),
       };
     },
     activate: (id) => {
-      if (id === "music") {
-        playSfx(settings.musicEnabled ? "toggleOff" : "toggleOn");
-        updateSettings({ musicEnabled: !settings.musicEnabled });
-      } else if (id === "shuffle") {
-        playSfx(settings.musicShuffle ? "toggleOff" : "toggleOn");
-        updateSettings({ musicShuffle: !settings.musicShuffle });
-      } else if (id === "reload") {
-        playSfx("confirm");
-        void loadMedia(true);
-      } else if (id.startsWith("t:")) {
-        playSfx("confirm");
-        playTrack(id.slice(2));
-      }
+      playSfx("confirm");
+      if (id === "reload") void loadMedia(true);
+      else playTrack(id.slice(2));
     },
-    adjust: (id, delta) => {
-      if (id !== "musicVolume") return false;
-      adjustVolume(settings, "musicVolume", delta);
-      return true;
-    },
-    adjustable: (id) => id === "musicVolume",
-    hint: (id) => (id === "musicVolume" ? undefined : id === "reload" ? t("reload") : t("choose")),
+    hint: (id) => (id === "reload" ? t("reload") : t("choose")),
   };
+}
+
+/** Ligne d'un groupe de réglages : A l'exécute, ← → la règle. */
+interface SettingRow extends NierOption {
+  help: string;
+  run?: () => void;
+  adjust?: (delta: number) => void;
+}
+
+interface SettingGroup {
+  id: string;
+  label: string;
+  badge?: string;
+  /** Au-dessus des lignes. */
+  before?: ReactNode;
+  rows: SettingRow[];
 }
 
 function systemView(
@@ -811,20 +786,25 @@ function systemView(
   const status = updates.status;
   const sfxFound = !!media && Object.keys(media.sfx).length > 0;
   const onOff = (v: boolean | null) => (v == null ? "—" : v ? t("on") : t("off"));
-
-  // ───── Options NieRDeck : les trois interrupteurs ─────
-  const optionRows: NierOption[] = TOGGLES.map((x) => ({ id: x.id, label: t(x.label), badge: settings[x.id] ? t("on") : t("off"), active: settings[x.id] }));
-  const optionsDetail = (row?: string) => {
-    const selected = TOGGLES.find((x) => x.id === row);
-    return (
-      <div>
-        <NierOptionList options={optionRows} selectedId={row} />
-        <Text>{selected ? t(selected.description) : t("optionsHelp")}</Text>
-      </div>
-    );
-  };
-
-  // ───── Volume : bruitages et musique, chacun sous son titre ─────
+  const toggle = (id: string, label: string, value: boolean | null, help: string, set: (on: boolean) => void): SettingRow => ({
+    id,
+    label,
+    badge: onOff(value),
+    active: !!value,
+    help,
+    run: () => {
+      playSfx(value ? "toggleOff" : "toggleOn");
+      set(!value);
+    },
+  });
+  const volume = (id: "sfxVolume" | "musicVolume", help: string): SettingRow => ({
+    id,
+    label: t(id),
+    meter: settings[id],
+    badge: settings[id] ? `${settings[id]} %` : t("muted"),
+    help,
+    adjust: (delta) => adjustVolume(settings, id, delta),
+  });
   const sfxStatus =
     sfxSetup.step === "installingLoader"
       ? t("sfxInstalling")
@@ -835,223 +815,194 @@ function systemView(
           : sfxFound
             ? t("sfxPackInUse", { name: media?.sfxPack ?? "Audio Loader" })
             : t("noSfx");
-  const volumeRows = ["sfxVolume", ...(sfxFound ? [] : ["install"])];
-  const volumeRow = (v: (typeof VOLUMES)[number]): NierOption => ({ id: v.id, label: t(v.label), badge: settings[v.id] ? `${settings[v.id]} %` : t("muted") });
-  const volumeDetail = (row?: string) => (
-    <div>
-      <Section>{t("sfxShort")}</Section>
-      <NierMeter label={t("sfxVolume")} value={settings.sfxVolume} mutedLabel={t("muted")} />
-      <NierOptionList
-        options={[volumeRow(VOLUMES[0]), ...(sfxFound ? [] : [{ id: "install", label: sfxSetup.loaderInstalled ? t("sfxDownloadPack") : t("sfxInstallAll") }])]}
-        selectedId={row}
-      />
-      <Text>{sfxStatus}</Text>
-    </div>
-  );
+  const brightness = system.brightness == null ? null : Math.round(system.brightness * 100);
+  const otherLang = LANGS[(LANGS.findIndex((l) => l.id === settings.language) + 1) % LANGS.length];
+  const internal = storage.find((d) => d.internal) ?? storage[0];
+  const diagnostic = libraryDiagnostic();
 
-  // ───── Paramètres Steam : réglages de base, puis les vrais paramètres ─────
-  const steamRows = ["wifi", "bluetooth", "airplane", "brightness", "openSteam"];
-  const brightnessPct = system.brightness == null ? null : Math.round(system.brightness * 100);
-  const steamDetail = (row?: string) => (
-    <div>
-      {storage.length > 0 && <Section>{t("storage")}</Section>}
-      {storage.map((d, i) => {
-        const used = d.capacity - d.free;
-        const pct = Math.round((used / d.capacity) * 100);
-        return (
-          <div key={i} className="nier-ach-progress" style={{ marginBottom: 10 }}>
-            <div className="nier-ach-progress-label">
-              <span>{d.label || (d.internal ? t("internalDrive") : t("sdCard"))}</span>
-              <span>{t("storageFree", { free: formatSize(d.free), total: formatSize(d.capacity) })}</span>
-            </div>
-            <div className="nier-ach-progress-bar">
-              <div className="nier-ach-progress-fill" style={{ width: `${pct}%` }} />
-            </div>
-          </div>
-        );
-      })}
-      <Section>{t("connectivity")}</Section>
-      <NierOptionList
-        options={[
-          { id: "wifi", label: "Wi-Fi", badge: onOff(system.wifi), active: !!system.wifi },
-          { id: "bluetooth", label: "Bluetooth", badge: onOff(system.bluetooth), active: !!system.bluetooth },
-          { id: "airplane", label: t("airplaneMode"), badge: onOff(system.airplane), active: !!system.airplane },
-        ]}
-        selectedId={row}
-      />
-      <Section>{t("display")}</Section>
-      <NierMeter label={t("brightness")} value={brightnessPct ?? 0} mutedLabel="0 %" />
-      <NierOptionList options={[{ id: "brightness", label: t("brightness"), badge: brightnessPct == null ? "—" : `${brightnessPct} %` }]} selectedId={row} />
-      <Section>{t("steamSettings")}</Section>
-      <NierOptionList options={[{ id: "openSteam", label: t("openSteamSettings") }]} selectedId={row} />
-      <Text>{row === undefined ? t("steamSettingsHelp") : t("steamSettingsDesc")}</Text>
-    </div>
-  );
+  const groups: SettingGroup[] = [
+    {
+      id: "sound",
+      label: t("sound"),
+      rows: [
+        volume("sfxVolume", `${t("volumeHelp")} ${sfxStatus}`),
+        ...(sfxFound
+          ? []
+          : [
+              {
+                id: "install",
+                label: sfxSetup.loaderInstalled ? t("sfxDownloadPack") : t("sfxInstallAll"),
+                help: sfxStatus,
+                run: () => {
+                  playSfx("confirm");
+                  void setupNierSounds();
+                },
+              },
+            ]),
+        volume("musicVolume", t("volumeHelp")),
+        toggle("music", t("backgroundMusic"), settings.musicEnabled, t("musicToggleHelp"), (musicEnabled) => updateSettings({ musicEnabled })),
+        toggle("shuffle", t("shuffle"), settings.musicShuffle, t("shuffleHelp"), (musicShuffle) => updateSettings({ musicShuffle })),
+        {
+          id: "tracks",
+          label: t("pickTrack"),
+          badge: media ? String(media.music.length) : undefined,
+          help: t("tracksHelp", { n: media?.music.length ?? 0 }),
+          run: () => {
+            playSfx("confirm");
+            openMusic();
+          },
+        },
+      ],
+    },
+    {
+      id: "display",
+      label: t("display"),
+      rows: [
+        {
+          id: "brightness",
+          label: t("brightness"),
+          meter: brightness ?? 0,
+          badge: brightness == null ? "—" : `${brightness} %`,
+          help: t("brightnessHelp"),
+          adjust: (delta) => {
+            if (system.brightness == null) return;
+            setBrightness(system.brightness + delta * BRIGHTNESS_STEP);
+            playSfx(delta > 0 ? "volumeUp" : "volumeDown");
+          },
+        },
+        toggle("themeSteamMenus", t("themeSteam"), settings.themeSteamMenus, t("themeSteamDesc"), (themeSteamMenus) => updateSettings({ themeSteamMenus })),
+        {
+          id: "language",
+          label: t("language"),
+          badge: LANGS.find((l) => l.id === settings.language)?.label,
+          help: t("languageDesc"),
+          run: () => {
+            playSfx("confirm");
+            updateSettings({ language: otherLang.id });
+          },
+        },
+      ],
+    },
+    {
+      id: "deck",
+      label: "Steam Deck",
+      badge: internal ? t("storageLeft", { free: formatSize(internal.free) }) : undefined,
+      before: storage.map((d, i) => (
+        <NierGauge
+          key={i}
+          label={d.label || (d.internal ? t("internalDrive") : t("sdCard"))}
+          value={t("storageFree", { free: formatSize(d.free), total: formatSize(d.capacity) })}
+          percent={((d.capacity - d.free) / d.capacity) * 100}
+        />
+      )),
+      rows: [
+        toggle("wifi", "Wi-Fi", system.wifi, t("connectionHelp"), setWifi),
+        toggle("bluetooth", "Bluetooth", system.bluetooth, t("connectionHelp"), setBluetooth),
+        toggle("airplane", t("airplaneMode"), system.airplane, t("connectionHelp"), setAirplaneMode),
+        {
+          id: "openSteam",
+          label: t("openSteamSettings"),
+          help: t("steamSettingsDesc"),
+          run: () => {
+            playSfx("confirm");
+            Navigation.Navigate("/settings");
+          },
+        },
+      ],
+    },
+    {
+      id: "updates",
+      label: t("updates"),
+      badge: updates.checking ? "…" : status?.available ? `→ ${status.latest}` : status?.current,
+      before: (
+        <NierGameDetail
+          art={false}
+          fields={[
+            { label: t("installedVersion"), value: status?.current ?? "…" },
+            { label: t("latestVersion"), value: updates.checking ? t("checking") : (status?.latest ?? "—") },
+            { label: t("diagShortcuts"), value: diagnostic.shortcuts },
+            { label: "Audio Loader", value: sfxSetup.loaderInstalled ? t("yes") : t("no") },
+            { label: t("sfxShort"), value: media?.sfxPack ?? t("no") },
+            { label: "SteamGridDB", value: hasSteamGridDb() ? t("yes") : t("no") },
+          ]}
+        />
+      ),
+      rows: [
+        {
+          id: "check",
+          label: status?.available ? t("updateTo", { version: status.latest ?? "" }) : t("checkForUpdate"),
+          help: updates.error
+            ? t("updateCheckFailed", { error: updates.error })
+            : status?.error
+              ? t("githubError", { error: status.error })
+              : status?.available
+                ? t("updateAvailable")
+                : t("upToDate"),
+          run: () => {
+            playSfx("confirm");
+            if (status?.available)
+              installUpdate(status)
+                .then(() => toaster.toast({ title: "NieRDeck", body: t("updateConfirmInDecky") }))
+                .catch((e) => toaster.toast({ title: "NieRDeck", body: t("updateInstallFailed", { error: String(e) }) }));
+            else void updates.check();
+          },
+        },
+      ],
+    },
+  ];
+  const find = (id?: string) => groups.find((g) => g.id === id);
+  const item = (g: SettingGroup): NierMenuItem => ({ id: g.id, label: g.label, badge: g.badge });
+  const [sound, display, deck, version] = groups.map(item);
 
   return {
-    menuTitle: t("settings"),
+    menuTitle: "",
     items: [
-      { id: "options", label: t("nierOptions") },
-      { id: "volume", label: t("volume") },
-      { id: "music", label: t("tabMusic"), badge: settings.musicEnabled ? t("on") : t("off") },
-      { id: "language", label: t("language"), badge: LANGS.find((l) => l.id === settings.language)?.label },
-      { id: "updates", label: t("updates"), badge: updates.checking ? "…" : status?.available ? `→ ${status.latest}` : status?.current },
+      sound,
+      display,
+      deck,
       catalogueSettingsItem(cat),
+      version,
       // Comme le launcher : la section n'existe que si le gestionnaire la fournit (soutien.json).
       ...(catalogueReady() && supportInfo() ? [{ id: "support", label: ct("supportProject") }] : []),
-      { id: "steam", label: t("steamSettings") },
-      { id: "diagnostic", label: t("diagnostic") },
     ],
+    // Sans titre : c'est l'entrée choisie à gauche.
     detail: (id, row) => {
-      if (id === "options") return { title: t("nierOptions"), content: optionsDetail(row) };
-      if (id === "music") return { title: t("tabMusic"), content: <Text>{t("tracksHelp", { n: media?.music.length ?? 0 })}</Text> };
-      if (id === "volume") return { title: t("volume"), content: volumeDetail(row) };
-      if (id === "steam") return { title: t("steamSettings"), content: steamDetail(row) };
-      if (id === "support") return { title: ct("supportProject"), content: supportDetail(row) };
-      if (id === "language") {
-        return {
-          title: t("language"),
-          content: (
-            <div>
-              <Text>{t("languageDesc")}</Text>
-              <NierOptionList options={LANGS.map((l) => ({ id: l.id, label: l.label, active: l.id === settings.language }))} selectedId={row} />
-            </div>
-          ),
-        };
-      }
-      if (id === catalogueSettingsId) return { title: t("tabSystem"), content: catalogueSettingsDetail(cat, row) };
-      if (id === "updates") {
-        return {
-          title: t("updates"),
-          content: (
-            <NierGameDetail
-              art={false}
-              fields={[
-                { label: t("installedVersion"), value: status?.current ?? "…" },
-                { label: t("latestVersion"), value: updates.checking ? t("checking") : (status?.latest ?? "—") },
-              ]}
-              description={
-                updates.error
-                  ? t("updateCheckFailed", { error: updates.error })
-                  : status?.error
-                    ? t("githubError", { error: status.error })
-                    : status?.available
-                      ? t("updateAvailable")
-                      : t("upToDate")
-              }
-            />
-          ),
-        };
-      }
-      const d = libraryDiagnostic();
+      if (id === "support") return { title: "", content: supportDetail(row) };
+      const g = find(id);
+      if (!g) return { title: "", content: catalogueSettingsDetail(cat, row) };
       return {
-        title: t("diagnostic"),
+        title: "",
         content: (
-          <NierGameDetail
-            art={false}
-            fields={[
-              { label: t("diagShortcuts"), value: d.shortcuts },
-              { label: "Audio Loader", value: sfxSetup.loaderInstalled ? t("yes") : t("no") },
-              { label: t("sfxShort"), value: media?.sfxPack ?? t("no") },
-              { label: "SteamGridDB", value: hasSteamGridDb() ? t("yes") : t("no") },
-            ]}
-            description={t("diagnosticDesc")}
-          />
+          <div>
+            {g.before}
+            <NierOptionList options={g.rows} selectedId={row} />
+            <Text>{(g.rows.find((r) => r.id === row) ?? (g.rows.length === 1 ? g.rows[0] : undefined))?.help}</Text>
+          </div>
         ),
       };
     },
-    activate: (id) => {
-      if (id === "music") {
-        playSfx("confirm");
-        openMusic();
-      } else if (id === "updates") {
-        playSfx("confirm");
-        if (status?.available)
-          installUpdate(status)
-            .then(() => toaster.toast({ title: "NieRDeck", body: t("updateConfirmInDecky") }))
-            .catch((e) => toaster.toast({ title: "NieRDeck", body: t("updateInstallFailed", { error: String(e) }) }));
-        else void updates.check();
-      }
-    },
+    activate: () => {},
     panel: (id) => {
       if (id === catalogueSettingsId) return catalogueSettingsPanel(cat);
       if (id === "support") {
         const rows = supportRows().map((r) => r.id);
         return rows.length ? { rows, activate: activateSupportRow } : undefined;
       }
-      if (id === "options") {
-        return {
-          rows: TOGGLES.map((x) => x.id),
-          activate: (row) => {
-            const toggle = TOGGLES.find((x) => x.id === row);
-            if (!toggle) return;
-            playSfx(settings[toggle.id] ? "toggleOff" : "toggleOn");
-            updateSettings({ [toggle.id]: !settings[toggle.id] });
+      const g = find(id);
+      const row = (r: string) => g?.rows.find((x) => x.id === r);
+      return (
+        g && {
+          rows: g.rows.map((r) => r.id),
+          activate: (r) => row(r)?.run?.(),
+          adjust: (r, delta) => {
+            const adjust = row(r)?.adjust;
+            adjust?.(delta);
+            return !!adjust;
           },
-        };
-      }
-      if (id === "volume") {
-        return {
-          rows: volumeRows,
-          activate: (row) => {
-            if (row !== "install") return;
-            playSfx("confirm");
-            void setupNierSounds();
-          },
-          adjust: (row, delta) => {
-            if (row !== "sfxVolume") return false;
-            adjustVolume(settings, row, delta);
-            return true;
-          },
-          adjustable: (row) => row === "sfxVolume",
-        };
-      }
-      if (id === "steam") {
-        return {
-          rows: steamRows,
-          activate: (row) => {
-            const flip = (v: boolean | null) => {
-              playSfx(v ? "toggleOff" : "toggleOn");
-              return !v;
-            };
-            if (row === "wifi") setWifi(flip(system.wifi));
-            else if (row === "bluetooth") setBluetooth(flip(system.bluetooth));
-            else if (row === "airplane") setAirplaneMode(flip(system.airplane));
-            else if (row === "openSteam") {
-              playSfx("confirm");
-              Navigation.Navigate("/settings");
-            }
-          },
-          adjust: (row, delta) => {
-            if (row !== "brightness" || system.brightness == null) return false;
-            setBrightness(system.brightness + delta * BRIGHTNESS_STEP);
-            playSfx(delta > 0 ? "volumeUp" : "volumeDown");
-            return true;
-          },
-          adjustable: (row) => row === "brightness",
-        };
-      }
-      if (id === "language") {
-        return {
-          rows: LANGS.map((l) => l.id),
-          initial: settings.language,
-          activate: (row) => {
-            playSfx("confirm");
-            updateSettings({ language: row as NierSettings["language"] });
-          },
-        };
-      }
-      return undefined;
+          adjustable: (r) => !!row(r)?.adjust,
+        }
+      );
     },
-    hint: (id) =>
-      id === "updates"
-          ? status?.available
-            ? t("install")
-            : t("check")
-          : id === "music"
-            ? t("open")
-          : id === "diagnostic"
-            ? undefined
-            : t("choose"),
+    hint: () => t("choose"),
   };
 }

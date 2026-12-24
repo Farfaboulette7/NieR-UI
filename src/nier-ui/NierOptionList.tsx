@@ -1,10 +1,13 @@
 import { useEffect, useRef } from "react";
+import { NierCells } from "./NierMeter";
 
 export interface NierOption {
   id: string;
   label: string;
   /** Texte court à droite (Oui / Non, durée...). */
   badge?: string;
+  /** Jauge devant le texte de droite, de 0 à 100 (volume...). */
+  meter?: number;
   /** Marqué d'un repère (morceau en cours de lecture...). */
   active?: boolean;
 }
@@ -38,6 +41,7 @@ export function NierOptionList({ options, selectedId, onSelect, onActivate }: Ni
           >
             <span className="nier-option-mark" aria-hidden="true" />
             <span className="nier-option-label">{o.label}</span>
+            {o.meter != null && <NierCells value={o.meter} />}
             {o.badge && <span className="nier-option-badge">{o.badge}</span>}
           </button>
         </li>
