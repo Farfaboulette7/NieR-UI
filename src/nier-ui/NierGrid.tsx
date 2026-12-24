@@ -18,9 +18,12 @@ export interface NierGridView {
 }
 
 const COVER_COLUMNS = 7;
-const TILE_COLUMNS = 4;
-/** Hauteur d'une ligne de jaquettes, écart compris (voir gridStyles). */
+const TILE_COLUMNS = 6;
+/** Ligne de jaquettes, écart compris, et taille d'une case (voir gridStyles). */
 const COVER_PITCH = 256;
+const COVER = { width: 146, height: 236 };
+/** Marges de la zone qui défile : la place du curseur. */
+const COVERS_PAD = { x: 40, y: 10 };
 /** Lignes dessinées : celles de l'écran, une avant, une après. */
 const COVER_ROWS = 5;
 /** Une case qui ne fait que passer ne charge pas son image. */
@@ -56,7 +59,21 @@ const cellProps = ({ item, selected, onSelect, onActivate }: CellProps) => ({
   onClick: () => onActivate(item.id),
 });
 
-function Cover({ images, ...cell }: CellProps & { images: (id: string) => string[] }) {
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Curseur d'une grille : un cadre qui respire et la flèche YoRHA, qui glissent d'une case à l'autre. */
+function GridCursor({ box }: { box: Box | null }) {
+  if (!box) return null;
+  return <span className="nier-grid-cursor" aria-hidden="true" style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.width, height: box.height }} />;
+}
+
+/** `named` : le nom du jeu sous l'image. */
+function Cover({ images, named, ...cell }: CellProps & { images: (id: string) => string[]; named?: boolean }) {
   const { item } = cell;
   const [armed, setArmed] = useState(false);
   useEffect(() => {
@@ -65,12 +82,15 @@ function Cover({ images, ...cell }: CellProps & { images: (id: string) => string
   }, []);
   return (
     <button {...cellProps(cell)} className="nier-cover">
-      <NierImage sources={armed ? images(item.id) : []} fallback={<span className="nier-cover-name">{item.label}</span>} />
-      {item.badge && (
-        <span className="nier-cover-tag" data-alert={!!item.alert}>
-          {item.badge}
-        </span>
-      )}
+      <span className="nier-cover-art">
+        <NierImage sources={armed ? images(item.id) : []} fallback={<span className="nier-cover-name">{item.label}</span>} />
+        {item.badge && (
+          <span className="nier-cover-tag" data-alert={!!item.alert}>
+            {item.badge}
+          </span>
+        )}
+      </span>
+      {named && <span className="nier-cover-label">{item.label}</span>}
     </button>
   );
 }
@@ -86,19 +106,21 @@ export function NierButton({ big, ...cell }: CellProps & { big?: boolean }) {
   );
 }
 
-/** Garde la case choisie à l'écran (manette), dans une zone qui défile. */
-function useKeepVisible(activeId: string | undefined) {
+/** Garde la case choisie à l'écran (manette), dans une zone qui défile, et dit où elle est. */
+function useKeepVisible(activeId: string | undefined, count: number) {
   const ref = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<Box | null>(null);
   useLayoutEffect(() => {
     const box = ref.current;
     const el = box?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (!box || !el) return;
+    if (!box || !el) return setAt(null);
+    setAt({ x: el.offsetLeft, y: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight });
     // Marge : le cadre de la case dépasse de 9 px.
     const m = 10;
     box.scrollTop = Math.min(el.offsetTop - m, Math.max(box.scrollTop, el.offsetTop + el.offsetHeight + m - box.clientHeight));
     box.scrollLeft = Math.min(el.offsetLeft - m, Math.max(box.scrollLeft, el.offsetLeft + el.offsetWidth + m - box.clientWidth));
-  }, [activeId]);
-  return ref;
+  }, [activeId, count]);
+  return [ref, at] as const;
 }
 
 interface GridProps {
@@ -112,6 +134,7 @@ interface GridProps {
 function Covers({ grid, items, activeId, onSelect, onActivate }: GridProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [first, setFirst] = useState(0);
+  const [width, setWidth] = useState(0);
   const index = Math.max(0, items.findIndex((i) => i.id === activeId));
   const row = Math.floor(index / COVER_COLUMNS);
   const rows = Math.ceil(items.length / COVER_COLUMNS);
@@ -121,20 +144,23 @@ function Covers({ grid, items, activeId, onSelect, onActivate }: GridProps) {
     if (!el) return;
     const top = row * COVER_PITCH;
     el.scrollTop = Math.min(top, Math.max(el.scrollTop, top + COVER_PITCH - el.clientHeight));
+    setWidth(el.clientWidth);
     measure();
   }, [row, rows]);
   const active = items[index];
+  const step = (width - 2 * COVERS_PAD.x - COVER.width) / (COVER_COLUMNS - 1);
   // Liste raccourcie (filtre) : la fenêtre ne dépasse pas la fin.
   const from = Math.max(0, Math.min(first, rows - COVER_ROWS)) * COVER_COLUMNS;
   return (
     <>
       <div className="nier-covers" role="listbox" ref={ref} onScroll={measure}>
-        <div style={{ height: rows * COVER_PITCH }}>
+        <div style={{ position: "relative", height: rows * COVER_PITCH }}>
           <div className="nier-covers-window" style={{ transform: `translateY(${(from / COVER_COLUMNS) * COVER_PITCH}px)` }}>
             {items.slice(from, from + COVER_ROWS * COVER_COLUMNS).map((item) => (
-              <Cover key={item.id} item={item} selected={item === active} images={grid.images} onSelect={onSelect} onActivate={onActivate} />
+              <Cover key={item.id} item={item} selected={item === active} images={grid.images} named onSelect={onSelect} onActivate={onActivate} />
             ))}
           </div>
+          <GridCursor box={width ? { x: COVERS_PAD.x + (index % COVER_COLUMNS) * step, y: COVERS_PAD.y + row * COVER_PITCH, ...COVER } : null} />
         </div>
       </div>
       <div className="nier-grid-info">
@@ -146,11 +172,12 @@ function Covers({ grid, items, activeId, onSelect, onActivate }: GridProps) {
 }
 
 function Tiles({ grid, items, activeId, onSelect, onActivate }: GridProps) {
-  const ref = useKeepVisible(activeId);
+  const [ref, at] = useKeepVisible(activeId, items.length);
   const head = grid.head ?? 0;
   const cell = (item: NierMenuItem) => ({ item, selected: item.id === activeId, onSelect, onActivate });
   return (
     <div className="nier-tiles" role="listbox" ref={ref}>
+      <GridCursor box={at} />
       <div className="nier-tiles-head">
         {items.slice(0, head).map((item) => (
           <NierButton key={item.id} {...cell(item)} />
@@ -158,8 +185,8 @@ function Tiles({ grid, items, activeId, onSelect, onActivate }: GridProps) {
       </div>
       {grid.note && <p className="nier-game-description">{grid.note}</p>}
       <div className="nier-tiles-grid">
-        {items.slice(head).map((item) => (
-          <button key={item.id} {...cellProps(cell(item))} className="nier-menu-item nier-tile">
+        {items.slice(head).map((item, i) => (
+          <button key={item.id} {...cellProps(cell(item))} className="nier-menu-item nier-tile" style={{ animationDelay: `${i * 18}ms` }}>
             <span className="nier-tile-icon">
               <NierImage sources={grid.images(item.id)} fallback={item.icon} />
             </span>
@@ -175,7 +202,7 @@ function Tiles({ grid, items, activeId, onSelect, onActivate }: GridProps) {
 }
 
 function Home({ grid, items, activeId, onSelect, onActivate }: GridProps) {
-  const ref = useKeepVisible(activeId);
+  const [ref, at] = useKeepVisible(activeId, items.length);
   const cell = (item: NierMenuItem) => ({ item, selected: item.id === activeId, onSelect, onActivate });
   return (
     <div className="nier-home" role="listbox">
@@ -190,6 +217,7 @@ function Home({ grid, items, activeId, onSelect, onActivate }: GridProps) {
         </div>
       </div>
       <div className="nier-home-row" ref={ref}>
+        <GridCursor box={at} />
         {items.slice(2).map((item) => (
           <Cover key={item.id} {...cell(item)} images={grid.images} />
         ))}

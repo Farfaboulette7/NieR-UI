@@ -38,7 +38,57 @@ export const NIER_GRID_CSS = `
 }
 .nier-grid-message { padding: 24px var(--nier-gutter); }
 
-/* ---------- Jaquettes : à l'encre, sauf celle du jeu choisi ---------- */
+/* ---------- Curseur : glisse d'une case à l'autre ---------- */
+.nier-grid-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  pointer-events: none;
+  transition: transform 0.16s var(--nier-ease), width 0.16s var(--nier-ease), height 0.16s var(--nier-ease);
+}
+.nier-grid-cursor::before {
+  content: "";
+  position: absolute;
+  inset: -9px;
+  --c: linear-gradient(var(--nier-low), var(--nier-low));
+  background:
+    var(--c) left top / 26px 4px, var(--c) left top / 4px 26px,
+    var(--c) right top / 26px 4px, var(--c) right top / 4px 26px,
+    var(--c) left bottom / 26px 4px, var(--c) left bottom / 4px 26px,
+    var(--c) right bottom / 26px 4px, var(--c) right bottom / 4px 26px;
+  background-repeat: no-repeat;
+  animation: nier-aim 1.4s ease-in-out infinite;
+}
+.nier-grid-cursor::after {
+  content: "";
+  position: absolute;
+  left: -40px;
+  top: 50%;
+  width: 34px;
+  height: 22px;
+  background-color: var(--nier-ink);
+  -webkit-mask: var(--nier-cursor-mask) no-repeat center / contain;
+  mask: var(--nier-cursor-mask) no-repeat center / contain;
+  animation: nier-cursor 1.4s ease-in-out infinite;
+}
+/* Jaquettes : à hauteur du nom, l'encre se perdrait sur une image sombre. */
+.nier-covers .nier-grid-cursor::after { top: calc(100% - 19px); }
+/* Rangée de l'accueil : les jaquettes se touchent presque, le cadre suffit. */
+.nier-home-row .nier-grid-cursor::after { content: none; }
+@keyframes nier-aim {
+  0%, 100% { transform: none; }
+  50%      { transform: scale(0.965); }
+}
+@keyframes nier-float {
+  0%, 100% { transform: translateY(2px); }
+  50%      { transform: translateY(-4px); }
+}
+@keyframes nier-tile-in {
+  from { opacity: 0; transform: translateY(14px); }
+}
+
+/* ---------- Jaquettes ---------- */
 .nier-root .nier-cover {
   position: relative;
   display: block;
@@ -53,9 +103,11 @@ export const NIER_GRID_CSS = `
   filter: var(--nier-ink-filter);
 }
 .nier-cover[aria-selected="true"] img { filter: none; }
-.nier-root .nier-cover[aria-selected="true"] {
-  outline: 4px solid var(--nier-low);
-  outline-offset: 5px;
+.nier-cover-art {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .nier-cover-name {
   display: grid;
@@ -85,7 +137,6 @@ export const NIER_GRID_CSS = `
 .nier-covers {
   flex: 1;
   min-height: 0;
-  margin: 0 calc(var(--nier-gutter) - 10px);
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: none;
@@ -96,8 +147,41 @@ export const NIER_GRID_CSS = `
   grid-auto-rows: 236px;
   justify-content: space-between;
   row-gap: 20px;
-  padding: 10px;
+  padding: 10px var(--nier-gutter);
 }
+/* Cartes du launcher PC : l'image, le nom dessous, et l'encre qui balaie la carte choisie. */
+.nier-root .nier-covers .nier-cover {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  background-image: linear-gradient(var(--nier-low), var(--nier-low));
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  box-shadow: var(--nier-drop) var(--nier-drop) 0 var(--nier-shadow);
+  transition: background-size var(--nier-normal) var(--nier-ease), color var(--nier-fast) linear;
+}
+.nier-root .nier-covers .nier-cover[aria-selected="true"] {
+  background-size: 100% 100%;
+  color: var(--nier-on-low);
+}
+.nier-covers .nier-cover-art { flex: 1; min-height: 0; }
+.nier-covers .nier-cover-label {
+  flex: none;
+  width: 100%;
+  padding: 0 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+  font-size: 17px;
+  line-height: 38px;
+}
+/* Couleurs adoucies, comme sur le launcher PC ; franches sur la case choisie. */
+.nier-covers .nier-cover:not([aria-selected="true"]) img,
+.nier-tile:not([aria-selected="true"]) img { filter: var(--nier-soft-filter); }
+.nier-covers .nier-cover[aria-selected="true"] img,
+.nier-tile[aria-selected="true"] img { filter: none; }
 .nier-grid-info {
   flex: none;
   display: flex;
@@ -134,49 +218,61 @@ export const NIER_GRID_CSS = `
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  gap: 14px;
-  margin-bottom: 16px;
+  gap: 28px;
+  margin-bottom: 18px;
 }
 .nier-tiles-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-auto-rows: 126px;
-  gap: 14px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: 172px;
+  gap: 18px 28px; /* 28 px : la flèche passe entre deux cartes */
 }
 .nier-root .nier-tile {
-  gap: 16px;
-  padding: 0 16px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 8px 10px;
+  text-align: center;
+  box-shadow: var(--nier-drop) var(--nier-drop) 0 var(--nier-shadow);
+  animation: nier-tile-in 0.26s var(--nier-ease) backwards;
 }
+.nier-root .nier-tile::before { content: none; }
 .nier-tiles .nier-menu-item[aria-selected="true"]::after { content: none; }
 .nier-tile-icon {
   flex: none;
   display: grid;
   place-items: center;
-  width: 88px;
-  height: 92px;
+  width: 84px;
+  height: 72px;
 }
 .nier-tile-icon img {
-  width: 88px;
-  height: 92px;
+  width: 84px;
+  height: 72px;
   object-fit: contain;
-  filter: var(--nier-ink-filter);
 }
-.nier-tile[aria-selected="true"] .nier-tile-icon img { filter: none; }
+.nier-tile[aria-selected="true"] .nier-tile-icon { animation: nier-float 2.4s ease-in-out infinite; }
 .nier-tile-icon svg {
   width: 56px;
   height: 56px;
 }
-.nier-tile-text { min-width: 0; }
+.nier-tile-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
 .nier-tile-text strong {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 400;
-  line-height: 1.15;
+  line-height: 1.1;
 }
-.nier-tile-text span { font-size: 18px; }
+.nier-tile-text span { font-size: 17px; }
 
 /* ---------- Accueil ---------- */
 .nier-home {

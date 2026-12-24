@@ -11,11 +11,11 @@ test("jaquettes : 7 par ligne, dernière ligne incomplète", () => {
   assert.equal(gridStep(0, "left", 10, 7), 0);
 });
 
-test("consoles : 5 boutons en tête, puis 4 tuiles par ligne", () => {
-  assert.equal(gridStep(4, "down", 21, 4, [5]), 8);
-  assert.equal(gridStep(8, "up", 21, 4, [5]), 4);
-  assert.equal(gridStep(4, "right", 21, 4, [5]), 4);
-  assert.equal(gridStep(5, "left", 21, 4, [5]), 5);
+test("consoles : 5 boutons en tête, puis 6 cartes par ligne", () => {
+  assert.equal(gridStep(4, "down", 21, 6, [5]), 10);
+  assert.equal(gridStep(10, "up", 21, 6, [5]), 4);
+  assert.equal(gridStep(4, "right", 21, 6, [5]), 4);
+  assert.equal(gridStep(5, "left", 21, 6, [5]), 5);
 });
 
 test("accueil : deux boutons, puis une rangée", () => {

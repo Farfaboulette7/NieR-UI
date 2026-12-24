@@ -35,7 +35,48 @@ export const NIER_LAYOUT_CSS = `
   font-weight: var(--nier-weight);
   letter-spacing: var(--nier-tracking);
   user-select: none;
+  isolation: isolate; /* le fond animé (z-index -1) reste au-dessus du quadrillage */
 }
+
+/* ---------- Fond animé (NierBackdrop) ---------- */
+.nier-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.nier-backdrop svg {
+  position: absolute;
+  overflow: visible;
+  fill: none;
+  stroke: var(--nier-low);
+  stroke-opacity: 0.3;
+  stroke-width: 1.4;
+  will-change: transform;
+  animation: nier-turn linear infinite;
+}
+.nier-backdrop-ticks { stroke-dasharray: 1.5 22; stroke-width: 6; stroke-opacity: 0.2; }
+.nier-backdrop-gap { stroke-dasharray: 420 60 140 60; stroke-opacity: 0.22; }
+.nier-backdrop i {
+  position: absolute;
+  height: 1px;
+  background: var(--nier-low);
+  opacity: 0.28;
+  transform-origin: 0 50%;
+  will-change: transform;
+  animation: nier-breathe ease-in-out infinite alternate;
+}
+/* Écran recouvert par une page : plus rien n'y bouge. */
+.nier-root:has(~ .nier-slide-over) *,
+.nier-root:has(~ .nier-slide-over) *::before,
+.nier-root:has(~ .nier-slide-over) *::after { animation-play-state: paused; }
+@keyframes nier-turn { to { transform: rotate(360deg); } }
+@keyframes nier-breathe {
+  from { transform: scaleX(0.82); }
+  to   { transform: scaleX(1.04); }
+}
+
 .nier-root *, .nier-root *::before, .nier-root *::after { box-sizing: border-box; }
 
 /* Boutons : reset commun aux onglets et items (:where : les tailles de chaque bouton l'emportent) */

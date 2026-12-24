@@ -36,6 +36,7 @@ ${selector} {
   --nier-on-low: #e6e1ca;        /* texte sur un fond d'encre */
   /* Image « à l'encre » : jaquettes et consoles qui n'ont pas le curseur. */
   --nier-ink-filter: grayscale(1) sepia(0.38) contrast(0.82) brightness(1.04);
+  --nier-soft-filter: sepia(0.25) saturate(0.8);
 
   /* Typographie : graisse normale, l'écran du Deck est petit */
   --nier-font: "nier-ui-sans", "Helvetica Neue", Helvetica, Arial, sans-serif;

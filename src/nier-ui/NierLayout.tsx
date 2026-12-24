@@ -7,6 +7,7 @@ import { NIER_CHROME_CSS } from "./chromeStyles";
 import { NIER_OVERLAY_CSS } from "./overlayStyles";
 import { NIER_BOX_CSS } from "./boxStyles";
 import { NIER_GRID_CSS } from "./gridStyles";
+import { NierBackdrop } from "./NierBackdrop";
 import { NierGlyph } from "./NierChrome";
 import { NierPage, type NierPageView } from "./NierPage";
 import { NIER_PAGE_CSS } from "./pageStyles";
@@ -262,6 +263,7 @@ export function NierLayout({
   return (
     <div className="nier-root" data-nier-theme={theme}>
       <NierStyles />
+      <NierBackdrop />
 
       <header className="nier-header">
         {title && <h1 className="nier-title">{title}</h1>}
