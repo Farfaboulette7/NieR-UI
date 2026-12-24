@@ -35,6 +35,7 @@ interface Trophy {
   author?: number | null;
   /** `player` : proposé par un joueur, « Proposé par » s'affiche. */
   origin?: "admin" | "player";
+  archivedBy?: "admin" | "author";
   /** Empreinte du texte : changé entre-temps, le serveur refuse la modification. */
   print?: string;
   updatedAt?: number;
@@ -239,8 +240,8 @@ function badgeOf(v: View, t: Trophy): string | undefined {
   return done ? `${done}/${steps.length}` : undefined;
 }
 
-/** Son auteur (un joueur) peut en proposer une modification ; un administrateur le fait sur PC. */
-const editable = (v: View, t: Trophy) => !!v.data?.proposals && !v.data.admin && !t.archived && v.data.created.includes(t.id);
+/** Son auteur (un joueur) le modifie et l'archive ; un administrateur le fait sur PC. */
+const owned = (v: View, t: Trophy) => !!v.data?.proposals && !v.data.admin && v.data.created.includes(t.id);
 
 /** Lignes d'un trophée : demander, mes étapes, ceux qui l'ont, puis le modifier. */
 function rowsOf(v: View, t: Trophy): NierOption[] {
@@ -255,7 +256,8 @@ function rowsOf(v: View, t: Trophy): NierOption[] {
     if (t.steps.length > 1 || badge) rows.push({ id: `step:${s.id}`, label: s.text || ct("youName"), badge, active: !!m.valid });
   }
   for (const o of v.data?.obtained ?? []) if (o.trophy === t.id && o.account !== v.data?.me) rows.push({ id: `by:${o.account}`, label: nameOf(v, o.account), badge: day(o.at) });
-  if (editable(v, t)) rows.push({ id: "edit", label: ct("trEdit"), badge: myProposals(v).some((p) => p.trophy === t.id) ? ct("trPending") : undefined });
+  if (owned(v, t) && !t.archived) rows.push({ id: "edit", label: ct("trEdit"), badge: myProposals(v).some((p) => p.trophy === t.id) ? ct("trPending") : undefined });
+  if (owned(v, t) && (!t.archived || t.archivedBy !== "admin")) rows.push({ id: "archive", label: ct(t.archived ? "trRestore" : "trArchive") });
   return rows;
 }
 
@@ -298,7 +300,7 @@ function trophyDetail(v: View, t: Trophy, row?: string, shown = row): ReactNode 
 // ───────────── Demande ─────────────
 
 /** Fenêtre de choix à la manette ; `null` : annulé. Un seul choix possible : pas de question. */
-function pick<T>(title: string, options: { label: string; value: T; url?: string; big?: boolean }[], ask = options.length > 1): Promise<T | null> {
+function pick<T>(title: string, options: { label: string; value: T; url?: string; big?: boolean }[], ask = options.length > 1, note = ""): Promise<T | null> {
   if (!ask) return Promise.resolve(options[0]?.value ?? null);
   return new Promise((resolve) => {
     let done = false;
@@ -310,6 +312,7 @@ function pick<T>(title: string, options: { label: string; value: T; url?: string
       return (
         <ModalRoot closeModal={closeModal} onCancel={() => finish(null)}>
           <div style={{ fontSize: 20, fontWeight: 600, marginBottom: 12 }}>{title}</div>
+          {note && <div style={{ marginBottom: 12, whiteSpace: "pre-line" }}>{note}</div>}
           <Focusable style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {options.map((o, i) => (
               <DialogButton
@@ -422,6 +425,8 @@ async function write(start: Draft) {
     if (isDraft(d)) unfinished = d;
     const direct = isDraft(d) && !!v.data?.admin;
     const stepped = d.steps.length > 1 || !!d.steps[0].text;
+    // Pour éviter les doublons.
+    const same = v.data?.trophies.filter((t) => t.rom === d.rom && t.id !== d.trophy && !t.archived).map((t) => t.title) ?? [];
     const short = (text: string) => (text.length > 60 ? `${text.slice(0, 60)}…` : text || "—");
     // Le jeu et le titre d'abord ; le reste se remplit dans l'ordre qu'on veut.
     const what =
@@ -441,6 +446,7 @@ async function write(start: Draft) {
                 { label: ct(direct ? "trPublish" : "trSend"), value: "send" },
               ],
               true,
+              same.length ? ct("trSame", { titles: same.join(", ") }) : "",
             );
     if (!what) return;
     if (what === "send") {
@@ -595,7 +601,7 @@ function activateProposal(p: MyProposal, row: string) {
 
 const find = (v: View | null, id?: string) => v?.data?.trophies.find((t) => `t:${t.id}` === id);
 
-function activate(t: Trophy, row: string) {
+async function activate(t: Trophy, row: string) {
   const v = viewData();
   if (!v || sending) return playSfx("unfocus");
   if (row === "ask") {
@@ -605,6 +611,12 @@ function activate(t: Trophy, row: string) {
   if (row.startsWith("forget:")) {
     playSfx("confirm");
     return void call(["trophee-oublier", row.slice(7)]).then(load);
+  }
+  if (row === "archive") {
+    playSfx("confirm");
+    const to = t.archived ? "non" : "oui";
+    const sure = t.archived || (await pick(t.title, [{ label: ct("trArchive"), value: true }], true, ct("trArchiveDesc")));
+    return void (sure && run(t.title, ["trophee-archiver", t.id, to]));
   }
   if (row === "edit") {
     playSfx("confirm");
@@ -641,7 +653,7 @@ function trophyEntry(v: View, t: Trophy, item: Partial<NierMenuItem> = {}, shown
     title: t.title,
     content: (row) => trophyDetail(v, t, row, row ?? shown),
     rows: rowsOf(v, t).map((r) => r.id),
-    activate: (row) => activate(t, row),
+    activate: (row) => void activate(t, row),
   };
 }
 
@@ -807,5 +819,5 @@ export function activateGameTrophy(row: string) {
   const v = viewData();
   const t = find(v, row);
   if (!v || !t || sending || !(openSteps(v, t).length || v.data?.mine[t.id]?.obtained)) return playSfx("unfocus");
-  activate(t, "ask");
+  void activate(t, "ask");
 }

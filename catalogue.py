@@ -31,7 +31,7 @@ READ_COMMANDS = {"info", "consoles", "jeux", "recherche", "installes", "jeu", "e
                  "rapport-fichiers", "mes-rapports", "support", "avis", "captures", "trophees", "signalements", "mes-demandes",
                  "amis", "stats", "classement"}
 WRITE_COMMANDS = {"desinstaller", "choisir", "deconnexion", "utiliser", "langue", "restaurer", "veille", "favori",
-                  "plantage", "avis-supprimer", "captures-importer", "capture-supprimer", "trophee-oublier", "trophee-retirer", "presence", "presence-quitter", "hors-ligne", "stats-masquees"}
+                  "plantage", "avis-supprimer", "captures-importer", "capture-supprimer", "trophee-oublier", "trophee-retirer", "trophee-archiver", "presence", "presence-quitter", "hors-ligne", "stats-masquees"}
 # Commandes qui reçoivent un texte saisi par le joueur sur leur entrée standard.
 TEXT_COMMANDS = {"signaler", "repondre-rapport", "avis-publier", "rapports-vus", "demander", "trophee-demander", "trophee-proposer", "trophee-creer", "trophee-decider"}
 TIMEOUT = 180
