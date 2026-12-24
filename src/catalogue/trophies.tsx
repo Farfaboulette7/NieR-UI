@@ -44,6 +44,7 @@ interface Trophy {
 interface Asked {
   shot: number | null;
   message?: string;
+  by?: number;
   decidedAt?: number;
 }
 
@@ -65,6 +66,8 @@ interface Obtained {
 interface Draft {
   id: string;
   trophy: string | null;
+  /** Modification : empreinte (`print`) du trophée lu à l'ouverture. */
+  seen?: string | null;
   rom: number | null;
   game: string;
   title: string;
@@ -182,7 +185,7 @@ function announce(v: View) {
   if (stored === null) return;
   const seen = Number(stored);
   const tell = (title: string, body: string) => toaster.toast({ title, body });
-  const reviews = reviewsOf(v).filter((r) => r.sentAt > seen);
+  const reviews = reviewsOf(v).filter((r) => r.sentAt > seen && r.account !== me);
   if (reviews.length > 1) tell(ct("trophies"), ct("trNewReviews", { n: reviews.length }));
   else for (const r of reviews) tell(trophyOf(v, r.trophy)?.title ?? "", ct("trNewReview", { name: nameOf(v, r.account) }));
   for (const t of trophies) {
@@ -256,10 +259,15 @@ function rowsOf(v: View, t: Trophy): NierOption[] {
     if (t.steps.length > 1 || badge) rows.push({ id: `step:${s.id}`, label: s.text || ct("youName"), badge, active: !!m.valid });
   }
   for (const o of v.data?.obtained ?? []) if (o.trophy === t.id && o.account !== v.data?.me) rows.push({ id: `by:${o.account}`, label: nameOf(v, o.account), badge: day(o.at) });
-  if (owned(v, t) && !t.archived) rows.push({ id: "edit", label: ct("trEdit"), badge: myProposals(v).some((p) => p.trophy === t.id) ? ct("trPending") : undefined });
+  const edit = myProposals(v).find((p) => p.trophy === t.id);
+  if (owned(v, t) && !t.archived) rows.push({ id: "edit", label: ct("trEdit"), badge: edit && proposalBadge(edit) });
   if (owned(v, t) && (!t.archived || t.archivedBy !== "admin")) rows.push({ id: "archive", label: ct(t.archived ? "trRestore" : "trArchive") });
   return rows;
 }
+
+/** Qui a répondu, et son message. */
+const answered = (v: View, a: { by?: number; message?: string }, accepted: boolean) =>
+  [a.by ? ct(accepted ? "trValidBy" : "trRefusedBy", { name: nameOf(v, a.by) }) : "", a.message ? ct("trAnswer", { text: a.message }) : ""].filter(Boolean).join("\n");
 
 /** Photo du cadre d'un joueur : la sienne, sinon celle de la dernière étape. */
 const framed = (o: Obtained | undefined) => (o?.steps.find((s) => s.step === o.display?.step && s.shot) ?? [...(o?.steps ?? [])].reverse().find((s) => s.shot))?.shot;
@@ -280,8 +288,7 @@ function trophyDetail(v: View, t: Trophy, row?: string, shown = row): ReactNode 
   const url = m?.pending && m.file ? `capture:${m.file}` : shotUrl(v, asked ? asked.shot : framed(won));
   const image = imageUrl(url);
   const error = v.waiting.find((w) => w.trophy === t.id && w.error)?.error;
-  const answer = m?.refused?.message || m?.valid?.message;
-  const text = [t.description, won ? ct("trWonOn", { name: nameOf(v, won.account), date: day(won.at) }) : "", answer ? ct("trAnswer", { text: answer }) : "", error ?? "", v.offline ? ct("trOffline") : ""];
+  const text = [t.description, won ? ct("trWonOn", { name: nameOf(v, won.account), date: day(won.at) }) : "", m?.refused ? answered(v, m.refused, false) : m?.valid ? answered(v, m.valid, true) : "", error ?? "", v.offline ? ct("trOffline") : ""];
   return (
     <div>
       <NierGameDetail
@@ -423,6 +430,17 @@ async function write(start: Draft) {
     const v = viewData();
     if (!v || sending) return;
     if (isDraft(d)) unfinished = d;
+    // Changé entre-temps : on montre la version actuelle avant d'aller plus loin.
+    const now = d.trophy ? trophyOf(v, d.trophy) : undefined;
+    if (now && d.seen && now.print !== d.seen) {
+      const text = [now.title, now.description, now.steps.length > 1 ? now.steps.map((s, i) => `${i + 1}. ${s.text}`).join("\n") : ""].filter(Boolean).join("\n");
+      const keep = await pick(ct("trEdit"), [{ label: ct("trKeepMine"), value: true }, { label: ct("trTakeLast"), value: false }], true, `${ct("trMoved")}\n\n${text}`);
+      if (keep === null) return;
+      // Une étape retirée entre-temps redevient une étape neuve.
+      const steps = d.steps.map((s) => (now.steps.some((x) => x.id === s.id) ? s : { text: s.text }));
+      d = keep ? { ...d, seen: now.print, steps } : { ...now, id: d.id, trophy: now.id, seen: now.print };
+      continue;
+    }
     const direct = isDraft(d) && !!v.data?.admin;
     const stepped = d.steps.length > 1 || !!d.steps[0].text;
     // Pour éviter les doublons.
@@ -457,8 +475,12 @@ async function write(start: Draft) {
       const { rom, game, title, description, steps } = d;
       const r = direct
         ? await run(title, ["trophee-creer"], { rom, game, title, description, steps })
-        : await run(title, ["trophee-proposer"], { id: d.id, trophy: d.trophy, seen: (d.trophy && trophyOf(v, d.trophy)?.print) || null, rom, game, title, description, steps });
-      if (r.error) return;
+        : await run(title, ["trophee-proposer"], { id: d.id, trophy: d.trophy, seen: d.seen ?? now?.print ?? null, rom, game, title, description, steps });
+      if (r.error) {
+        if (isDraft(d)) return; // gardé dans `unfinished`
+        await load(); // refusé : le texte reste ouvert, avec la dernière version sous les yeux
+        continue;
+      }
       if (isDraft(d)) unfinished = NEW;
       return direct ? void toaster.toast({ title, body: ct("trPublished") }) : told(title, viewData()?.waitingProposals.find((p) => (d.id ? p.id === d.id : p.title === title)));
     }
@@ -580,7 +602,7 @@ function proposalDetail(v: View, p: MyProposal, row?: string): ReactNode {
       <Text
         lines={[
           p.local?.error ?? (p.local ? ct("trKept") : ""),
-          p.status === "refused" && p.message ? ct("trAnswerBy", { name: nameOf(v, p.by ?? 0), text: p.message }) : "",
+          p.status === "refused" ? answered(v, p, false) : "",
           p.description,
           p.steps.length > 1 ? p.steps.map((s, i) => `${i + 1}. ${s.text}`).join("\n") : "",
           p.sent && v.offline ? ct("trNeedServer") : "",
@@ -621,7 +643,7 @@ async function activate(t: Trophy, row: string) {
   if (row === "edit") {
     playSfx("confirm");
     // Une seule modification en attente par trophée : on reprend celle qui existe.
-    return void write(myProposals(v).find((p) => p.trophy === t.id) ?? { ...t, id: "", trophy: t.id });
+    return void write(myProposals(v).find((p) => p.trophy === t.id) ?? { ...t, id: "", trophy: t.id, seen: t.print });
   }
   playSfx("unfocus");
 }
@@ -735,7 +757,7 @@ function entriesOf(v: View): Entry[] {
               title: ct("trAnswers"),
               content: () => (
                 <Text
-                  lines={data.reviewed.slice(0, 8).map((d) => `${day(d.at)} : ${trophyOf(v, d.trophy)?.title ?? ""}, ${nameOf(v, d.account)}. ${d.action} (${nameOf(v, d.by)})${d.message ? `\n« ${d.message} »` : ""}`)}
+                  lines={data.reviewed.slice(0, 8).map((d) => `${day(d.at)} : ${trophyOf(v, d.trophy)?.title ?? ""}, ${nameOf(v, d.account)}. ${answered(v, d, d.action === "acceptée")}`)}
                 />
               ),
             },
@@ -788,8 +810,11 @@ export function trophiesView(): TabView {
   };
 }
 
-/** Page d'un jeu : ses trophées. A en ouvre la demande. */
-export const gameTrophies = (romId: number) => fresh()?.data?.trophies.filter((t) => t.rom === romId) ?? [];
+/** Page d'un jeu : ses trophées. A en ouvre la demande. Archivé : seulement si quelqu'un l'a. */
+export const gameTrophies = (romId: number) => {
+  const data = fresh()?.data;
+  return data?.trophies.filter((t) => t.rom === romId && (!t.archived || data.mine[t.id] || data.obtained.some((o) => o.trophy === t.id))) ?? [];
+};
 
 export function gameTrophyRows(romId: number): NierOption[] {
   const v = viewData();
