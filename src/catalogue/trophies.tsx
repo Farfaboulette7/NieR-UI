@@ -7,8 +7,11 @@ import type { ReactNode } from "react";
 import { NierGameDetail, NierOptionList, type NierMenuItem, type NierOption } from "../nier-ui";
 import { playSfx } from "../launcher/audio";
 import type { TabView } from "../launcher/tabView";
+import { isoDate, REVIEW_TITLE, scoreLine, scoresOf } from "./community";
+import { locale } from "../launcher/i18n";
 import { ct } from "./i18n";
-import { formatDate, imageUrl, notifyCatalogue, setOpenList, useCatalogue, type CliResult } from "./store";
+import { duration, playtime } from "./social";
+import { formatDate, imageUrl, notifyCatalogue, setOpenGame, setOpenList, useCatalogue, type CliResult } from "./store";
 
 const call = callable<[args: (string | number)[]], CliResult<any>>("catalogue_call");
 const callText = callable<[args: (string | number)[], text: string], CliResult<any>>("catalogue_call_text");
@@ -52,6 +55,12 @@ interface Obtained {
   steps: { step: string; at: number; shot: number | null }[];
 }
 
+/** Derniers avis et derniers jeux de chacun ; un joueur qui masque ses statistiques n'y a pas de jeu. */
+interface Activity {
+  reviews: { key: number; romId: number; username: string; title: string; at: string; tags: string[]; content: string }[];
+  players: { id: number; username: string; games: { romId: number; totalMs: number; last?: number }[] }[];
+}
+
 interface View {
   data: {
     me: number;
@@ -59,6 +68,8 @@ interface View {
     obtained: Obtained[];
     mine: Record<string, { steps: Record<string, StepState>; obtained: { at: number; since: number } | null }>;
     players: { id: number; username: string }[];
+    /** Absent : gestionnaire d'avant l'activité. */
+    activity?: Activity;
   } | null;
   offline: boolean;
   waiting: { key: string; trophy: string; steps: { step: string; shot: number | null; file: string | null }[]; error: string | null }[];
@@ -76,6 +87,7 @@ function receive(r: CliResult<any>) {
   if (r.data) {
     view = r.data as View;
     announce(view);
+    void loadNames(view);
   } else if (!viewData()) view = { error: errorText(r) };
   notifyCatalogue();
 }
@@ -117,11 +129,68 @@ function announce(v: View) {
   }
 }
 
+// ───────────── Activité des joueurs ─────────────
+
+/** Noms des jeux de l'activité (le gestionnaire ne donne que leur numéro), gardés pour le hors ligne. */
+let names: Record<string, string> = {};
+
+async function loadNames(v: View) {
+  const key = `nierdeck-game-names|${v.server}`;
+  names = JSON.parse(localStorage.getItem(key) ?? "{}");
+  const a = v.data?.activity;
+  const missing = [...new Set([...(a?.reviews ?? []), ...(a?.players ?? []).flatMap((p) => p.games)].map((x) => x.romId))].filter((id) => !names[id]);
+  if (!missing.length || v.offline) return;
+  const r = await call(["noms", ...missing]);
+  if (!r.data) return;
+  names = { ...names, ...r.data };
+  localStorage.setItem(key, JSON.stringify(names));
+  notifyCatalogue();
+}
+
+const ACTIVITY = ["acReviews", "acGames"] as const;
+type ActivityItem = (typeof ACTIVITY)[number];
+
+// Jeu sans nom (retiré de RomM, ou pas encore lu) : pas de ligne.
+const reviewsOf = (v: View) => (v.data?.activity?.reviews ?? []).filter((r) => names[r.romId]);
+const playersOf = (v: View) => (v.data?.activity?.players ?? []).map((p) => ({ ...p, games: p.games.filter((g) => names[g.romId]) })).filter((p) => p.games.length);
+
+/** Lignes d'une entrée : identifiant → jeu à ouvrir. */
+function activityRows(v: View | null, id?: string): Map<string, number> {
+  if (v && id === "acReviews") return new Map(reviewsOf(v).map((r) => [`r:${r.key}`, r.romId]));
+  if (v && id === "acGames") return new Map(playersOf(v).flatMap((p) => p.games.map((g) => [`g:${p.id}:${g.romId}`, g.romId] as const)));
+  return new Map();
+}
+
+function activityDetail(v: View, id: ActivityItem, row?: string): ReactNode {
+  if (id === "acGames") {
+    return playersOf(v).map((p) => (
+      <div key={p.id} style={{ marginBottom: 14 }}>
+        <div className="nier-ach-progress-label">{p.username}</div>
+        <NierOptionList
+          options={p.games.map((g) => ({ id: `g:${p.id}:${g.romId}`, label: names[g.romId], badge: [playtime(g.totalMs), g.last ? ct("stLast", { d: duration(g.last) }) : ""].filter(Boolean).join(", ") }))}
+          selectedId={row}
+        />
+      </div>
+    ));
+  }
+  const list = reviewsOf(v);
+  const r = list.find((x) => `r:${x.key}` === row) ?? list[0];
+  return (
+    <div>
+      <NierOptionList options={list.map((x) => ({ id: `r:${x.key}`, label: names[x.romId], badge: x.username }))} selectedId={row} />
+      {/* Texte d'un joueur : jamais lu comme du HTML. */}
+      <p className="nier-game-description" style={{ margin: "6px 0 12px", whiteSpace: "pre-line" }}>
+        {[`${r.username}, ${isoDate(r.at)}`, r.title === REVIEW_TITLE ? "" : r.title, scoreLine(scoresOf(r)), r.content].filter(Boolean).join("\n")}
+      </p>
+    </div>
+  );
+}
+
 // ───────────── État d'un trophée ─────────────
 
 const shotUrl = (v: View, shot: number | null | undefined) => (shot ? `${v.server}/api/screenshots/${shot}/content` : null);
 const nameOf = (v: View, id: number) => (id === v.data?.me ? ct("youName") : (v.data?.players.find((p) => p.id === id)?.username ?? ct("aPlayer")));
-const day = (secs: number) => new Date(secs * 1000).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+const day = (secs: number) => new Date(secs * 1000).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" });
 
 interface MyStep extends StepState {
   file?: string | null;
@@ -322,18 +391,32 @@ export function trophiesView(): TabView {
   const list = [...new Set(shown.map((t) => t.rom))].flatMap((rom) => shown.filter((t) => t.rom === rom));
   return {
     menuTitle: ct("trophies"),
-    items: list.map((t): NierMenuItem => ({ id: `t:${t.id}`, label: t.title, badge: badgeOf(v!, t), muted: !v!.data!.mine[t.id]?.obtained })),
+    items: [
+      ...list.map((t): NierMenuItem => ({ id: `t:${t.id}`, label: t.title, badge: badgeOf(v!, t), muted: !v!.data!.mine[t.id]?.obtained })),
+      ...ACTIVITY.filter((id) => activityRows(v, id).size).map((id): NierMenuItem => ({ id, label: ct(id) })),
+    ],
     detail: (id, row) => {
+      if (v && activityRows(v, id).size) return { title: ct(id as ActivityItem), content: activityDetail(v, id as ActivityItem, row) };
       const t = find(v, id);
       return t && v ? { title: t.title, content: trophyDetail(v, t, row) } : { title: ct("trophies"), content: <NierGameDetail art={false} description={message()} /> };
     },
     activate: () => undefined,
     panel: (id) => {
+      const games = activityRows(v, id);
+      if (games.size) {
+        return {
+          rows: [...games.keys()],
+          activate: (row) => {
+            playSfx("confirm");
+            setOpenGame(games.get(row) ?? null);
+          },
+        };
+      }
       const t = find(v, id);
       const rows = t && v ? rowsOf(v, t).map((r) => r.id) : [];
       return t && rows.length ? { rows, activate: (row) => activate(t, row) } : undefined;
     },
-    hint: (id) => (find(v, id) ? ct("openGame") : undefined),
+    hint: (id) => (find(v, id) ? ct("openGame") : activityRows(v, id).size ? ct("achBrowse") : undefined),
     back: () => {
       playSfx("back");
       setOpenList(null);

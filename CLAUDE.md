@@ -43,7 +43,7 @@ depuis le bouton du panneau d'accès rapide.
   `~/homebrew/plugins/NieRDeck/` appartiennent à `deck`. Les écraser (`cat nouveau > ancien` :
   `dist/index.js`, `catalogue.py`, `main.py`), mettre `package.json` à `X.Y.Z-testN` (sinon le frontal
   reste en cache), puis par CDP `DeckyBackend.call("loader/reload_plugin", "NieRDeck")` et passer par une
-  autre page (`DFL.Navigation.Navigate("/library")` puis `/library/home`) pour remonter l'accueil.
+  autre page (`DFL.Navigation.Navigate("/library")` puis `/nierdeck`) pour remonter NieRDeck.
   `utilities/install_plugin` demande une confirmation à l'écran et restait bloqué au téléchargement.
 
 ## Architecture
@@ -54,10 +54,15 @@ depuis le bouton du panneau d'accès rapide.
   `~/homebrew/data/NieRDeck/bin/`.
 - `src/catalogue/trophies.tsx` : trophées (défis de Farfa), par les commandes `trophees`, `trophee-demander`
   (JSON sur l'entrée standard) et `trophee-oublier` du moteur ; demande un moteur 1.5.0 ou plus. Pas de
-  recadrage, de commentaire ni de gestion sur le Deck. Fonctionnement : `docs/trophees.md` de FarfaLauncher.
+  recadrage, de commentaire ni de gestion sur le Deck. En bas de la liste, « Derniers avis » et « Derniers
+  jeux » (noms des jeux par la commande `noms`). Fonctionnement : `docs/trophees.md` de FarfaLauncher.
 - `src/index.tsx` : point d'entrée (remplacement de l'accueil et de la page de jeu).
 
 ## Sur le Deck
+
+- **Version de test isolée** : `python3 ../FarfaLauncher/scripts/version-de-test/deck.py` (après `npm run build`
+  et la compilation du moteur) ; elle garde les vrais fichiers sur le Deck et les remet à la fermeture.
+  `--remettre` les remet à la main.
 
 - `ssh deck`. CEF : port 8081 (`http://<ip du deck>:8081/json`). Vérifier les internes de Steam
   par CDP (`Runtime.evaluate`) plutôt que deviner. Rappeler à l'utilisateur de couper

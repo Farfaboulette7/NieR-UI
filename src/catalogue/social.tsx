@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { NierAchievementList, NierGameDetail, NierOptionList, type NierMenuItem, type NierOption } from "../nier-ui";
 import { playSfx } from "../launcher/audio";
 import type { PanelDef, TabView } from "../launcher/tabView";
+import { locale } from "../launcher/i18n";
 import { ct } from "./i18n";
 import { catalogueState, notifyCatalogue, setOpenList, type CliResult } from "./store";
 
@@ -32,14 +33,14 @@ const back = () => {
 };
 
 /** « 12 min », « 2 h », « 3 j ». */
-function duration(fromUnix: number): string {
+export function duration(fromUnix: number): string {
   const s = Math.max(0, Math.floor(Date.now() / 1000 - fromUnix));
   if (s < 3600) return `${Math.floor(s / 60)} min`;
   if (s < 86_400) return `${Math.floor(s / 3600)} h`;
   return `${Math.floor(s / 86_400)} j`;
 }
 
-function playtime(ms: number): string {
+export function playtime(ms: number): string {
   const min = Math.round(ms / 60000);
   if (min < 60) return `${min} min`;
   const h = Math.floor(min / 60);
@@ -405,7 +406,7 @@ export function versionsView(): TabView {
         const msg = notes === undefined || notes === "loading" ? ct("loading") : !Array.isArray(notes) ? ct("error", { error: notes.error }) : ct("vNone");
         return { title: ct("versions"), content: <NierGameDetail art={false} description={msg} /> };
       }
-      const date = n.date ? new Date(n.date).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "";
+      const date = n.date ? new Date(n.date).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" }) : "";
       return {
         title: `FaRFa project v${n.version}`,
         content: (

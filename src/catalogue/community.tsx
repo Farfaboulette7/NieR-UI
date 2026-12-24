@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 import { NierAchievementList, NierGameDetail, NierOptionList, type NierMenuItem, type NierOption } from "../nier-ui";
 import { playSfx } from "../launcher/audio";
 import type { PanelDef, TabView } from "../launcher/tabView";
+import { locale } from "../launcher/i18n";
 import { ct, type CatKey } from "./i18n";
 import { promptText } from "./prompt";
 import { notifyCatalogue, setOpenList, type CliResult } from "./store";
@@ -26,10 +27,10 @@ const Text = ({ children }: { children: ReactNode }) => (
   </p>
 );
 const dateOf = (secs: number | null | undefined) =>
-  secs ? new Date(secs * 1000).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "";
-const isoDate = (iso: string) => {
+  secs ? new Date(secs * 1000).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" }) : "";
+export const isoDate = (iso: string) => {
   const d = new Date(iso);
-  return isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+  return isNaN(d.getTime()) ? "" : d.toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" });
 };
 
 // ───────────── Statuts (ReportsInbox.tsx, GameRequests.tsx) ─────────────
@@ -161,11 +162,11 @@ interface Scores {
 }
 
 /** Titre des avis écrits par le launcher. */
-const REVIEW_TITLE = "Avis";
+export const REVIEW_TITLE = "Avis";
 const COMPLETION = [0, 25, 50, 75, 100];
 
 /** Notes d'un avis, rangées dans ses étiquettes (`note:8`, `difficulte:4`, `completion:100`) ; 0 : pas de note. */
-function scoresOf(note: RommNote): Scores {
+export function scoresOf(note: Pick<RommNote, "tags">): Scores {
   const tag = (key: string) => {
     const t = note.tags?.find((x) => x.startsWith(`${key}:`));
     const v = t ? Number(t.slice(key.length + 1)) : NaN;
@@ -174,7 +175,7 @@ function scoresOf(note: RommNote): Scores {
   return { rating: tag("note"), difficulty: tag("difficulte"), completion: tag("completion") };
 }
 
-function scoreLine(s: Scores): string {
+export function scoreLine(s: Scores): string {
   return [
     s.rating && ct("revRating", { n: s.rating }),
     s.difficulty && ct("revDifficulty", { n: s.difficulty }),
@@ -326,7 +327,7 @@ export function reviewsDetail(romId: number, row?: string): ReactNode {
   const d = draftOf(romId);
   return (
     <div>
-      {average !== null && <Text>{ct("revAverage", { avg: average.toLocaleString(undefined, { maximumFractionDigits: 1 }), n: ratings.length })}</Text>}
+      {average !== null && <Text>{ct("revAverage", { avg: average.toLocaleString(locale(), { maximumFractionDigits: 1 }), n: ratings.length })}</Text>}
       <div className="nier-ach-progress-label">{ct("revMine")}</div>
       <NierOptionList options={reviewRows(romId)} selectedId={row} />
       <Text>{d.error ? ct("error", { error: d.error }) : ct("revHelp")}</Text>

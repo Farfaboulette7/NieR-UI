@@ -10,7 +10,7 @@ import { openOriginalPage } from "../launcher/GamePage";
 import { markLaunchedFromNier } from "../launcher/launcherState";
 import type { PanelDef, TabView } from "../launcher/tabView";
 import { ct, type CatKey } from "./i18n";
-import { lang, t } from "../launcher/i18n";
+import { lang, locale, t } from "../launcher/i18n";
 import { shortcutExists, shortcutGameId } from "./shortcuts";
 import { prepareLaunch } from "./codMode";
 import { CatBoxArt, hasBox } from "./boxArt";
@@ -305,7 +305,7 @@ function installDetail(cat: CatState, romId: number, row?: string): ReactNode {
   const sh = o.kind === "emulator" && typeof shaders === "object" ? shaders.shaders?.[o.id] : undefined;
   if (sh) {
     const last = sh.sessions[sh.sessions.length - 1]?.added ?? 0;
-    fields.push({ label: ct("fShaders"), value: `${sh.count.toLocaleString()}${sh.players.length > 1 ? ` · ${ct("shaderPlayers", { n: sh.players.length })}` : ""} · +${last}` });
+    fields.push({ label: ct("fShaders"), value: `${sh.count.toLocaleString(locale())}${sh.players.length > 1 ? ` · ${ct("shaderPlayers", { n: sh.players.length })}` : ""} · +${last}` });
   }
   const notes: string[] = [];
   if (!o.available) notes.push(ct("offerUnavailable", { name: o.name, systems: o.systems.map((s) => TARGETS[s] ?? s).join(", ") || "—" }));

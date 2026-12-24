@@ -28,7 +28,7 @@ LAUNCHER_REPO = "Farfaboulette7/FarfaLauncher"
 # Commandes de lecture appelables directement par l'interface.
 READ_COMMANDS = {"info", "consoles", "jeux", "recherche", "installes", "jeu", "executables", "modes", "synchroniser", "historique",
                  "resultat", "reveil", "favoris", "fiche", "succes", "compte-ra", "commandes",
-                 "rapport-fichiers", "mes-rapports", "support", "avis", "captures", "trophees", "signalements", "mes-demandes",
+                 "rapport-fichiers", "mes-rapports", "support", "avis", "captures", "trophees", "noms", "signalements", "mes-demandes",
                  "amis", "stats", "classement"}
 WRITE_COMMANDS = {"desinstaller", "choisir", "deconnexion", "utiliser", "langue", "restaurer", "veille", "favori",
                   "plantage", "avis-supprimer", "captures-importer", "capture-supprimer", "trophee-oublier", "presence", "presence-quitter", "hors-ligne", "stats-masquees"}

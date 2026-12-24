@@ -4,6 +4,7 @@
 import { addEventListener, callable, removeEventListener, toaster } from "@decky/api";
 import { Navigation } from "@decky/ui";
 import { useEffect, useState } from "react";
+import { locale } from "../launcher/i18n";
 import { ct } from "./i18n";
 import { createShortcut, removeShortcut } from "./shortcuts";
 
@@ -565,7 +566,7 @@ export async function toggleLanguage(romId: number) {
 
 export const formatDate = (iso: string) => {
   const d = new Date(iso);
-  return isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return isNaN(d.getTime()) ? iso : d.toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" });
 };
 
 export async function openHistory(romId: number) {
