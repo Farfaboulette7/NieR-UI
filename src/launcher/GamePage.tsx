@@ -1,9 +1,8 @@
 // Page d'un jeu au style NieR, glissée par-dessus le launcher.
-// À gauche : les actions (Jouer, Informations, Succès, page Steam d'origine) ;
-// à droite : l'image du jeu ou le contenu de l'entrée sélectionnée.
+// À gauche : la jaquette ; à droite : les actions, ou la liste des collections.
 import { Navigation, useParams } from "@decky/ui";
-import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
-import { NierGameDetail, NierHint, NierLayout, NierOptionList, NierStatus, type NierButton } from "../nier-ui";
+import { useEffect, useState, type MutableRefObject, type ReactNode } from "react";
+import { NierHint, NierImage, NierLayout, NierOptionList, NierStatus } from "../nier-ui";
 import { gameCollections, hasSteamGridDb, setInCollection, steamGridDbRoute } from "./collections";
 import { playSfx } from "./audio";
 import { stepIndex, type NierAction, type NierActionHandler } from "./GamepadRoot";
@@ -54,7 +53,7 @@ export interface GamePanelProps {
   onOriginal: () => void;
   /** Reçoit le gestionnaire manette de la page, à appeler par l'écran qui la contient. */
   actionRef: MutableRefObject<NierActionHandler | null>;
-  /** Ajouté au pied de page, après les aides STEAM / ··· (morceau en cours...). */
+  /** Au début du pied de page (morceau en cours...). */
   footerExtra?: ReactNode;
 }
 
@@ -69,9 +68,8 @@ export function GamePanel({ appid, onBack, onOriginal, actionRef, footerExtra }:
   const bluetooth = useBluetooth();
   const game = useGame(appid);
   const [itemId, setItemIdState] = useState<ItemId>("play");
-  // La zone de droite a la main : haut/bas la font défiler, B ou gauche rend la main au menu.
+  // La liste des collections est ouverte à la place des boutons.
   const [panelFocus, setPanelFocus] = useState(false);
-  const detailRef = useRef<HTMLDivElement>(null);
   // Collection sous le curseur, quand la liste des collections a la main.
   const [collectionRow, setCollectionRow] = useState<string | null>(null);
   const [, setRev] = useState(0);
@@ -122,13 +120,12 @@ export function GamePanel({ appid, onBack, onOriginal, actionRef, footerExtra }:
       playSfx("confirm");
       Navigation.Navigate(steamGridDbRoute(appid));
     } else {
-      if (id === "collections") setCollectionRow(collections[0]?.id ?? null);
+      setCollectionRow(collections[0]?.id ?? null);
       setItemIdState(id);
-      if (!panelFocus) playSfx("focus");
+      playSfx("open");
       setPanelFocus(true);
     }
   };
-  const browsable = current.id === "collections";
 
   const toggleCollection = (id: string) => {
     const c = collections.find((x) => x.id === id);
@@ -141,33 +138,19 @@ export function GamePanel({ appid, onBack, onOriginal, actionRef, footerExtra }:
 
   actionRef.current = (action: NierAction, repeat: boolean): boolean => {
     // Liste des collections : haut/bas choisit, A ajoute ou retire le jeu.
-    if (panelFocus && current.id === "collections" && collections.length) {
+    if (panelFocus) {
       const index = Math.max(0, collections.findIndex((c) => c.id === collectionRow));
       switch (action) {
         case "up":
         case "down": {
+          if (!collections.length) return true;
           const next = collections[stepIndex(index, action === "up" ? -1 : 1, collections.length, !repeat)];
           if (next.id !== collectionRow) playSfx("move");
           setCollectionRow(next.id);
           return true;
         }
         case "confirm":
-          if (!repeat) toggleCollection(collections[index].id);
-          return true;
-        case "left":
-        case "back":
-          playSfx("unfocus");
-          setPanelFocus(false);
-          return true;
-        default:
-          return true;
-      }
-    }
-    if (panelFocus) {
-      switch (action) {
-        case "up":
-        case "down":
-          detailRef.current?.scrollBy({ top: action === "up" ? -90 : 90, behavior: repeat ? "auto" : "smooth" });
+          if (!repeat && collections.length) toggleCollection(collections[index].id);
           return true;
         case "left":
         case "back":
@@ -191,9 +174,6 @@ export function GamePanel({ appid, onBack, onOriginal, actionRef, footerExtra }:
       case "confirm":
         activate(current.id);
         return true;
-      case "right":
-        if (browsable) activate(current.id);
-        return true;
       case "back":
         playSfx("close");
         onBack();
@@ -203,93 +183,49 @@ export function GamePanel({ appid, onBack, onOriginal, actionRef, footerExtra }:
     }
   };
 
-  const heroes = game.heroes.concat(game.banners);
-  let detail: ReactNode;
-  if (current.id === "collections") {
-    detail = (
-      <div>
-        <p className="nier-game-description" style={{ marginBottom: 14 }}>
-          {collections.length ? t("collectionsHelp") : t("noCollections")}
-        </p>
-        <NierOptionList
-          options={collections.map((c) => ({
-            id: c.id,
-            label: c.name,
-            active: c.member,
-            badge: c.dynamic ? t("collectionAuto") : c.member ? t("inCollection") : undefined,
-          }))}
-          selectedId={panelFocus ? (collectionRow ?? undefined) : undefined}
-          onActivate={toggleCollection}
-        />
-      </div>
-    );
-  } else if (current.id === "artwork") {
-    detail = <NierGameDetail image={heroes} description={t("editArtworkDesc")} />;
-  } else if (current.id === "steam") {
-    detail = (
-      <NierGameDetail
-        image={heroes}
-        description={t("steamPageDesc")}
-      />
-    );
-  } else {
-    detail = (
-      <NierGameDetail
-        image={heroes}
-        imageAlt={game.name}
-        fields={[
-          { label: t("playtime"), value: formatPlaytime(game.playtime) },
-          { label: t("lastSession"), value: formatLastPlayed(game.lastPlayed) },
-          { label: t("size"), value: game.installed ? formatSize(game.sizeOnDisk) : "—" },
-          { label: t("status"), value: game.installed ? t("installed") : t("notInstalled") },
-        ]}
-      />
-    );
-  }
-
-  const confirmHint: { button: NierButton; label: string } | null = current.hint ? { button: "A", label: current.hint } : null;
+  // Au milieu d'une phrase : « hier », pas « Hier ».
+  const last = formatLastPlayed(game.lastPlayed).replace(/^./, (c) => c.toLowerCase());
+  const meta = [
+    game.playtime > 0 ? t("homePlayed", { time: formatPlaytime(game.playtime), last }) : game.lastPlayed ? t("homeLast", { last }) : "",
+    !game.installed ? t("notInstalled") : game.sizeOnDisk ? formatSize(game.sizeOnDisk) : "",
+  ];
 
   return (
     <NierLayout
       title={game.name}
       status={<NierStatus time={time} battery={battery} wifi={wifi} bluetooth={bluetooth} />}
-      menuTitle={t("gameMenu")}
+      menuTitle={panelFocus ? t("collectionsItem") : ""}
       menuItems={items.map(({ id, label, badge }) => ({ id, label, badge }))}
       activeItemId={current.id}
       onItemSelect={(id) => id !== current.id && setItemId(id as ItemId)}
       onItemActivate={(id) => activate(id as ItemId)}
-      detailTitle={current.id === "play" ? game.name : current.label}
-      detailFocused={panelFocus}
-      detailRef={detailRef}
-      footerStart={
+      page={{
+        visual: <NierImage key={appid} sources={game.covers.concat(game.heroes, game.banners)} fallback={null} />,
+        meta: meta.filter(Boolean).join(", "),
+        open: panelFocus,
+      }}
+      footerStart={footerExtra}
+      footer={
         <>
-          <NierHint button="STEAM" label={t("menu")} />
-          <NierHint button="QAM" label={t("quickAccess")} />
-          <NierHint button="VIEW" label={t("steamHome")} />
-          {footerExtra}
+          {panelFocus && <NierHint button="UPDOWN" label={t("choose")} />}
+          {panelFocus ? <NierHint button="A" label={t("addRemove")} /> : current.hint && <NierHint button="A" label={current.hint} />}
+          <NierHint button="B" label={t("back")} />
         </>
       }
-      footer={
-        panelFocus && current.id === "collections" ? (
-          <>
-            <NierHint button="UPDOWN" label={t("choose")} />
-            <NierHint button="A" label={t("addRemove")} />
-            <NierHint button="B" label={t("gameMenu")} />
-          </>
-        ) : panelFocus ? (
-          <>
-            <NierHint button="UPDOWN" label={t("scroll")} />
-            <NierHint button="B" label={t("gameMenu")} />
-          </>
-        ) : (
-          <>
-            {confirmHint && <NierHint button={confirmHint.button} label={confirmHint.label} />}
-            <NierHint button="B" label={t("back")} />
-          </>
-        )
-      }
     >
-      {detail}
+      <p className="nier-game-description" style={{ marginBottom: 14 }}>
+        {collections.length ? t("collectionsHelp") : t("noCollections")}
+      </p>
+      <NierOptionList
+        options={collections.map((c) => ({
+          id: c.id,
+          label: c.name,
+          active: c.member,
+          badge: c.dynamic ? t("collectionAuto") : c.member ? t("inCollection") : undefined,
+        }))}
+        selectedId={collectionRow ?? undefined}
+        onActivate={toggleCollection}
+      />
     </NierLayout>
   );
 }

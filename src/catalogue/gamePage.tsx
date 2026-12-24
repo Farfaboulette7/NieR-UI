@@ -1,16 +1,16 @@
 // Page d'un jeu de l'onglet Farfa project : les onglets de la page de jeu de FarfaLauncher
-// (Informations, Installation, Langue, Sauvegardes, Nouveautés, Médias, Classement), en menu
-// à gauche. A sur une ligne de droite agit (jouer, installer, choisir…), B revient à la liste.
+// (Informations, Installation, Langue, Sauvegardes, Nouveautés, Médias, Classement), rangés en
+// cinq groupes. A en ouvre un, puis agit sur une ligne (installer, choisir…) ; B revient en arrière.
 import { toaster } from "@decky/api";
 import type { ReactNode } from "react";
-import { NierAchievementList, NierGameDetail, NierMeter, NierOptionList, NierPeopleList, type NierField, type NierMenuItem, type NierOption } from "../nier-ui";
+import { NierAchievementList, NierGameDetail, NierImage, NierMeter, NierOptionList, NierPeopleList, type NierField, type NierMenuItem, type NierOption } from "../nier-ui";
 import { playSfx } from "../launcher/audio";
 import { formatLastPlayed, getGame, launchGame } from "../launcher/steamLibrary";
 import { openOriginalPage } from "../launcher/GamePage";
 import { markLaunchedFromNier } from "../launcher/launcherState";
 import type { PanelDef, TabView } from "../launcher/tabView";
 import { ct, type CatKey } from "./i18n";
-import { lang, locale, t } from "../launcher/i18n";
+import { lang, locale } from "../launcher/i18n";
 import { shortcutExists, shortcutGameId } from "./shortcuts";
 import { prepareLaunch } from "./codMode";
 import { CatBoxArt, hasBox } from "./boxArt";
@@ -31,7 +31,9 @@ import {
   achievementsOf,
   controlsOf,
   loadAchievements,
+  loadConsoles,
   loadControls,
+  notifyCatalogue,
   openManual,
   resumeInstall,
   cancelInstall,
@@ -218,6 +220,11 @@ function openSteamPage(cat: CatState, romId: number) {
     const id = cat.shortcuts[String(romId)];
     if (id) openOriginalPage(id);
   });
+}
+
+function pageError(cat: CatState, romId: number): string | undefined {
+  const failed = cat.details[romId];
+  return failed && typeof failed === "object" && "error" in failed ? ct("error", { error: failed.error }) : undefined;
 }
 
 function progressMeter(cat: CatState, romId: number) {
@@ -525,7 +532,6 @@ function controlRows(romId: number): NierOption[] {
 type PageItem =
   | "play"
   | "info"
-  | "favorite"
   | "install"
   | "language"
   | "saves"
@@ -542,33 +548,48 @@ type PageItem =
   | "steam"
   | "uninstall";
 
-/** Entrées du menu du jeu, dans l'ordre de la page Steam : l'action d'abord, la page Steam à la fin. */
-function pageItems(cat: CatState, romId: number, game?: CatGame): PageItem[] {
+/** Boutons de la page, et les parties que chacun ouvre (onglets L2 / R2). */
+const GROUPS: { id: string; label: CatKey; parts: PageItem[] }[] = [
+  { id: "version", label: "groupVersion", parts: ["install", "language"] },
+  { id: "saves", label: "pageSaves", parts: ["saves"] },
+  { id: "community", label: "groupCommunity", parts: ["achievements", "trophies", "reviews", "ranking", "gameReports"] },
+  { id: "infos", label: "groupInfos", parts: ["info", "media", "screenshots", "news"] },
+  { id: "manage", label: "groupManage", parts: ["controls", "report", "steam", "uninstall"] },
+];
+
+/** Parties qui ont quelque chose à montrer pour ce jeu. */
+function availableParts(cat: CatState, romId: number, game?: CatGame): Set<PageItem> {
   const d = fullDetails(cat, romId);
   const sheet = cat.sheets[romId];
   const installed = isInstalled(cat, romId, game);
+  const parts = new Set<PageItem>(["info", "ranking", "screenshots", "reviews", "gameReports"]);
+  const add = (when: unknown, ...items: PageItem[]) => when && items.forEach((i) => parts.add(i));
+  add(pendingExes(cat, romId).length, "play");
   // Serveur éteint : rien à installer ni à mettre à jour.
-  const items: PageItem[] = d?.offline ? ["play", "info", "favorite"] : ["play", "info", "favorite", "install"];
-  if (cat.languages[romId]?.language) items.push("language");
-  if (d?.installed?.executable) items.push("saves");
+  add(!d?.offline, "install");
+  add(cat.languages[romId]?.language, "language");
+  add(d?.installed?.executable, "saves", "controls");
   // Succès : seulement pour un jeu qui en a (comme l'onglet du launcher).
   const ach = achievementsOf(romId);
-  if (ach && ach !== "loading") items.push("achievements");
-  if (d?.installed?.executable) items.push("controls");
+  add(ach && ach !== "loading", "achievements");
   // « Signaler un problème », comme sous le bouton Jouer du launcher : jeu installé seulement.
-  if (installed) items.push("report");
-  if (typeof sheet === "object" && sheet.changelog) items.push("news");
-  if (d?.game?.screenshotUrls?.length || d?.game?.manuals?.length) items.push("media");
-  items.push("ranking");
-  if (gameTrophies(romId).length) items.push("trophies");
-  items.push("screenshots", "reviews", "gameReports");
-  if (installed && !cat.progress[romId]) items.push("steam", "uninstall");
-  return items;
+  add(installed, "report");
+  add(typeof sheet === "object" && sheet.changelog, "news");
+  add(d?.game?.screenshotUrls?.length || d?.game?.manuals?.length, "media");
+  add(gameTrophies(romId).length, "trophies");
+  add(installed && !cat.progress[romId], "steam", "uninstall");
+  return parts;
+}
+
+/** Partie ouverte de la page d'un jeu (null : ses boutons). */
+let openPart: { romId: number; part: PageItem } | null = null;
+function setOpenPart(romId: number, part: PageItem | null) {
+  openPart = part && { romId, part };
+  notifyCatalogue();
 }
 
 const ITEM_LABEL: Record<Exclude<PageItem, "play">, CatKey> = {
   info: "pageInfo",
-  favorite: "pageFavorite",
   install: "pageInstall",
   language: "pageLanguage",
   saves: "pageSaves",
@@ -586,8 +607,7 @@ const ITEM_LABEL: Record<Exclude<PageItem, "play">, CatKey> = {
   uninstall: "actionUninstall",
 };
 
-const itemLabel = (cat: CatState, romId: number, game: CatGame | undefined, item: PageItem) =>
-  item === "play" ? playLabel(cat, romId, game) : ct(ITEM_LABEL[item]);
+const partLabel = (part: PageItem) => ct(part === "play" ? "actionChooseExe" : ITEM_LABEL[part]);
 
 function rowsOf(cat: CatState, romId: number, game: CatGame | undefined, item: PageItem): NierOption[] {
   const d = fullDetails(cat, romId);
@@ -628,7 +648,8 @@ function rowsOf(cat: CatState, romId: number, game: CatGame | undefined, item: P
         { id: "steam:shortcut", label: ct("actionShortcut") },
       ];
     case "uninstall":
-      return [{ id: "uninstall:yes", label: ct("uninstallConfirm", { name: d?.game?.name ?? game?.name ?? "" }) }];
+      // Le curseur arrive sur « Garder » : un appui de trop ne supprime rien.
+      return [{ id: "uninstall:no", label: ct("uninstallKeep") }, { id: "uninstall:yes", label: ct("uninstallConfirm", { name: d?.game?.name ?? game?.name ?? "" }) }];
     default:
       return [];
   }
@@ -669,20 +690,48 @@ function activateRow(cat: CatState, romId: number, item: PageItem, row: string) 
     playSfx("confirm");
     return openManual(romId, Number(row.slice(7)), d?.game?.name ?? "");
   }
-  if (item === "uninstall" && row === "uninstall:yes") {
-    playSfx("confirm");
-    return void uninstall(romId);
+  if (item === "uninstall") {
+    playSfx(row === "uninstall:yes" ? "confirm" : "back");
+    setOpenPart(romId, null);
+    if (row === "uninstall:yes") void uninstall(romId);
   }
 }
 
-/** Images de la page, comme sur la page Steam : la bannière du raccourci, puis les captures, puis la jaquette. */
+/** Visuel d'un jeu sans boîte : la jaquette, sinon la bannière du raccourci, sinon une capture. */
 function heroImages(cat: CatState, romId: number, game?: CatGame): string[] {
   const d = fullDetails(cat, romId);
   const appid = cat.shortcuts[String(romId)];
   const steam = appid ? getGame(appid) : null;
   const shots: string[] = (d?.game?.screenshotUrls ?? []).map((u: string) => imageUrl(u)).filter(Boolean);
   const cover = imageUrl(d?.game?.coverUrl ?? game?.coverUrl);
-  return [...(steam ? steam.heroes.concat(steam.banners) : []), ...shots, ...(cover ? [cover] : [])];
+  return [...(cover ? [cover] : []), ...(steam ? steam.covers.concat(steam.heroes, steam.banners) : []), ...shots];
+}
+
+/** Nom de la console ; le serveur donne parfois son code (« ngc »). */
+const consoleName = (cat: CatState, code?: string) => cat.consoles?.find((c) => c.slug === code)?.name ?? code ?? "—";
+
+/** Boîte 3D comme sur la fiche du launcher, sinon une image. */
+function pageVisual(cat: CatState, romId: number, game?: CatGame): ReactNode {
+  const g = fullDetails(cat, romId)?.game;
+  const box = { boxFaces: g?.boxFaces ?? game?.boxFaces, box3dUrl: g?.box3dUrl ?? game?.box3dUrl, coverUrl: g?.coverUrl ?? game?.coverUrl };
+  return hasBox(box) ? <CatBoxArt key={romId} source={box} page /> : <NierImage key={romId} sources={heroImages(cat, romId, game)} fallback={null} />;
+}
+
+function playtimeText(cat: CatState, romId: number): string {
+  const sheet = cat.sheets[romId];
+  if (sheet === "loading" || (!sheet && !fullDetails(cat, romId))) return "…";
+  if (!sheet || sheet.playtimeMs == null) return ct("unavailable");
+  return sheet.playtimeMs === 0 ? ct("neverPlayed") : formatPlaytime(sheet.playtimeMs);
+}
+
+/** « Favori, 15 h 45 de jeu, installé ». */
+function pageMeta(cat: CatState, romId: number, game?: CatGame): string {
+  const d = fullDetails(cat, romId);
+  const sheet = cat.sheets[romId];
+  const played = typeof sheet === "object" && sheet.playtimeMs ? ct("metaPlayed", { time: formatPlaytime(sheet.playtimeMs) }) : "";
+  const status = cat.progress[romId] ? ct("statusInstalling") : isInstalled(cat, romId, game) ? ct("statusInstalled") : d && !d.canInstall ? ct("kindNone") : ct("statusNotInstalled");
+  const text = [cat.favorites.has(romId) ? ct("pageFavorite") : "", played, status].filter(Boolean).join(", ").toLowerCase();
+  return `${cat.favorites.has(romId) ? "★ " : ""}${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 }
 
 function pageDetail(cat: CatState, romId: number, game: CatGame | undefined, item: PageItem, row?: string): ReactNode {
@@ -690,77 +739,40 @@ function pageDetail(cat: CatState, romId: number, game: CatGame | undefined, ite
   const g = d?.game;
   const sheet = cat.sheets[romId];
   const sh = typeof sheet === "object" ? sheet : null;
-  const failed = cat.details[romId];
-  const error = failed && typeof failed === "object" && "error" in failed ? failed.error : undefined;
-  if (error) return <NierGameDetail image={heroImages(cat, romId, game)} description={ct("error", { error })} />;
+  const error = pageError(cat, romId);
+  if (error) return <Text>{error}</Text>;
   const cover = imageUrl(g?.coverUrl ?? game?.coverUrl);
-  // Boîte 3D comme sur la fiche du launcher (Jouer / Installer et Informations).
-  const box = { boxFaces: g?.boxFaces ?? game?.boxFaces, box3dUrl: g?.box3dUrl ?? game?.box3dUrl, coverUrl: g?.coverUrl ?? game?.coverUrl };
-  const playtime =
-    sheet === "loading" || (!sh && !d) ? "…" : !sh || sh.playtimeMs == null ? ct("unavailable") : sh.playtimeMs === 0 ? ct("neverPlayed") : formatPlaytime(sh.playtimeMs);
   switch (item) {
-    case "play": {
-      // Même contenu que la page Steam : bannière, temps de jeu, dernière session, statut.
-      const appid = cat.shortcuts[String(romId)];
-      const steam = appid ? getGame(appid) : null;
-      const status = cat.progress[romId] ? ct("statusInstalling") : isInstalled(cat, romId, game) ? ct("statusInstalled") : ct("statusNotInstalled");
-      const exes = rowsOf(cat, romId, game, "play");
-      const fields: NierField[] = [
-        { label: ct("fPlaytime"), value: playtime },
-        { label: ct("lastSession"), value: steam ? formatLastPlayed(steam.lastPlayed) : "—" },
-        { label: ct("kind"), value: kindLabel(game, d) },
-        { label: ct("status"), value: status },
-      ];
+    // Seulement quand l'installation attend le choix de l'exécutable.
+    case "play":
       return (
         <div>
-          <NierGameDetail
-            image={hasBox(box) ? [] : heroImages(cat, romId, game)}
-            imageAlt={g?.name ?? game?.name}
-            visual={hasBox(box) ? <CatBoxArt key={romId} source={box} page /> : undefined}
-            actions={
-              <>
-                {progressMeter(cat, romId)}
-                {exes.length > 0 && <NierOptionList options={exes} selectedId={row} />}
-              </>
-            }
-            fields={fields}
-          />
-          {exes.length > 0 && <Text>{ct("chooseExeDesc")}</Text>}
+          <Text>{ct("chooseExeDesc")}</Text>
+          <NierOptionList options={rowsOf(cat, romId, game, "play")} selectedId={row} />
         </div>
       );
-    }
     case "info": {
-      const fields: NierField[] = [{ label: ct("console"), value: g?.console || game?.console || "—" }];
+      if (!cat.consoles) setTimeout(() => void loadConsoles(), 0);
+      const appid = cat.shortcuts[String(romId)];
+      const steam = appid ? getGame(appid) : null;
+      const fields: NierField[] = [
+        { label: ct("fPlaytime"), value: playtimeText(cat, romId) },
+        { label: ct("lastSession"), value: steam ? formatLastPlayed(steam.lastPlayed) : "—" },
+        { label: ct("console"), value: consoleName(cat, g?.console || game?.console) },
+      ];
       const year = g?.releaseYear ?? game?.releaseYear;
       if (year) fields.push({ label: ct("fRelease"), value: String(year) });
       if (g?.developers?.length) fields.push({ label: ct("fDev"), value: g.developers.join(", ") });
       if (g?.genres?.length) fields.push({ label: ct("fGenres"), value: g.genres.join(", ") });
       fields.push({ label: ct("kind"), value: kindLabel(game, d) });
       if (sh?.rommPage) fields.push({ label: ct("fSources"), value: `${ct("rommPage")} · ${sh.rommPage}` });
-      // Sans boîte : les captures puis la jaquette.
-      const withBox = hasBox(box);
-      const images = withBox ? [] : ([...(g?.screenshotUrls ?? []).map((u: string) => imageUrl(u)), cover].filter(Boolean) as string[]);
       return (
         <div>
-          <NierGameDetail
-            image={images}
-            imageAlt={g?.name ?? game?.name}
-            visual={withBox ? <CatBoxArt key={romId} source={box} page /> : undefined}
-            fields={fields}
-          />
+          <NierGameDetail art={false} fields={fields} />
           {g?.summary && <Text>{g.summary}</Text>}
         </div>
       );
     }
-    case "favorite":
-      return (
-        <NierGameDetail
-          image={hasBox(box) ? [] : heroImages(cat, romId, game)}
-          visual={hasBox(box) ? <CatBoxArt key={romId} source={box} page /> : undefined}
-          fields={[{ label: ct("pageFavorite"), value: cat.favorites.has(romId) ? "★" : "—" }]}
-          description={ct(cat.favorites.has(romId) ? "pageFavoriteOn" : "pageFavoriteOff")}
-        />
-      );
     case "install":
       return installDetail(cat, romId, row);
     case "language":
@@ -823,7 +835,7 @@ function pageDetail(cat: CatState, romId: number, game: CatGame | undefined, ite
     case "steam":
       return (
         <NierGameDetail
-          image={heroImages(cat, romId, game)}
+          art={false}
           actions={<NierOptionList options={rowsOf(cat, romId, game, "steam")} selectedId={row} />}
           description={ct("steamPageDesc")}
         />
@@ -831,7 +843,7 @@ function pageDetail(cat: CatState, romId: number, game: CatGame | undefined, ite
     case "uninstall":
       return (
         <NierGameDetail
-          image={heroImages(cat, romId, game)}
+          art={false}
           actions={<NierOptionList options={rowsOf(cat, romId, game, "uninstall")} selectedId={row} />}
           description={ct("uninstallDesc")}
         />
@@ -839,84 +851,105 @@ function pageDetail(cat: CatState, romId: number, game: CatGame | undefined, ite
   }
 }
 
+/** Texte à droite d'un bouton : la façon de jouer, ou ce qu'on trouve dans le groupe. */
+function groupBadge(cat: CatState, romId: number, id: string, parts: PageItem[]): string | undefined {
+  if (id === "version") {
+    const d = fullDetails(cat, romId);
+    const lang = cat.languages[romId]?.language;
+    return [defaultOffer(d, offersOf(d))?.name ?? (d ? kindLabel(undefined, d) : ""), lang ? ct(lang === "fr" ? "langFr" : "langEn") : ""].filter(Boolean).join(", ");
+  }
+  if (id === "saves") return fullDetails(cat, romId)?.installed?.saves?.off ? ct("savesOff") : undefined;
+  return parts
+    .slice(0, 2)
+    .map((p) => (p === "achievements" ? `${partLabel(p)} ${achievementsBadge(romId) ?? ""}`.trim() : partLabel(p)))
+    .join(", ");
+}
+
 /**
- * Page d'un jeu, présentée comme la page d'un jeu Steam (GamePanel) : glissée par-dessus
- * le launcher, « Menu du jeu » à gauche, l'action (Jouer / Installer) en première entrée.
+ * Page d'un jeu, glissée par-dessus le launcher : la boîte à gauche ; à droite « Jouer » et les
+ * groupes, ou la partie ouverte (ses voisines du groupe en onglets).
  */
 export function gamePageView(cat: CatState, romId: number, game: CatGame | undefined): TabView {
   if (!cat.details[romId]) setTimeout(() => void loadDetails(romId), 0);
   if (achievementsOf(romId) === undefined) setTimeout(() => void loadAchievements(romId), 0);
   const d = fullDetails(cat, romId);
   const name = d?.game?.name ?? game?.name ?? `#${romId}`;
-  const items = pageItems(cat, romId, game);
-  const asItem = (id?: string) => (items.includes(id as PageItem) ? (id as PageItem) : "play");
-  return {
+  const available = availableParts(cat, romId, game);
+  const favorite = () => {
+    playSfx(cat.favorites.has(romId) ? "toggleOff" : "toggleOn");
+    void toggleFavorite(romId, name);
+  };
+  const common = {
     title: name,
-    menuTitle: t("gameMenu"),
-    items: items.map(
-      (i): NierMenuItem => ({
-        id: i,
-        label: itemLabel(cat, romId, game, i),
-        badge: i === "play" && cat.progress[romId] ? "↓" : i === "favorite" && cat.favorites.has(romId) ? "★" : i === "achievements" ? achievementsBadge(romId) : undefined,
-      }),
-    ),
-    detail: (id, row) => {
-      const item = asItem(id);
-      return { title: item === "play" ? name : itemLabel(cat, romId, game, item), content: pageDetail(cat, romId, game, item, row) };
-    },
-    activate: (id) => {
-      const item = asItem(id);
-      if (item === "play") playActivate(cat, romId, game);
-      else if (item === "favorite") {
-        playSfx(cat.favorites.has(romId) ? "toggleOff" : "toggleOn");
-        void toggleFavorite(romId, name);
-      }
-    },
-    // X : favori, depuis n'importe quelle entrée de la page.
-    secondary: () => {
-      playSfx(cat.favorites.has(romId) ? "toggleOff" : "toggleOn");
-      void toggleFavorite(romId, name);
-    },
+    // X : favori, depuis n'importe où sur la page.
+    secondary: favorite,
     secondaryHint: () => ct(cat.favorites.has(romId) ? "favoriteRemove" : "favoriteAdd"),
-    panel: (id) => {
-      const item = asItem(id);
-      const rows = rowsOf(cat, romId, game, item);
-      if (!rows.length) return undefined;
-      // Installation : le curseur arrive sur ce que « Jouer » lance (ou ce qui est conseillé).
-      const initial =
-        item === "install"
-          ? (() => {
-              const o = defaultOffer(d, offersOf(d));
-              return o ? offerRow(o) : undefined;
-            })()
-          : undefined;
-      return {
-        rows: rows.map((r) => r.id),
-        initial,
-        activate: (row) => activateRow(cat, romId, item, row),
-        browseOnly: item === "achievements" || item === "controls",
-        // Avis : ← → change la note, la difficulté, ou « terminé à ».
-        adjust: item === "reviews" ? (row, delta) => adjustReview(romId, row, delta) : undefined,
-        adjustable: item === "reviews" ? reviewAdjustable : undefined,
-      } satisfies PanelDef;
-    },
-    hint: (id) => {
-      const item = asItem(id);
-      if (item === "favorite") return ct(cat.favorites.has(romId) ? "favoriteRemove" : "favoriteAdd");
-      if (item === "play") {
-        const p = cat.progress[romId];
-        if (p) return p.phase === "cancel" ? undefined : ct("hintCancel");
-        if (pendingExes(cat, romId).length) return ct("choose");
-        return isInstalled(cat, romId, game) ? ct("hintLaunch") : ct("actionInstall");
-      }
-      if (!rowsOf(cat, romId, game, item).length) return undefined;
-      if (item === "achievements" || item === "controls") return ct("achBrowse");
-      return item === "steam" ? ct("hintOpen") : ct("choose");
-    },
     back: () => {
       playSfx("close");
       setOpenGame(null);
       return true;
+    },
+  };
+  const page = { visual: pageVisual(cat, romId, game), meta: pageMeta(cat, romId, game) };
+
+  // Partie disparue (jeu désinstallé…) : retour aux boutons.
+  const part = openPart?.romId === romId && available.has(openPart.part) ? openPart.part : null;
+  if (part) {
+    const siblings = GROUPS.find((g) => g.parts.includes(part))?.parts.filter((p) => available.has(p)) ?? [part];
+    const at = siblings.indexOf(part);
+    const rows = rowsOf(cat, romId, game, part);
+    const offer = part === "install" ? defaultOffer(d, offersOf(d)) : undefined;
+    return {
+      ...common,
+      menuTitle: siblings.length > 1 ? "" : partLabel(part),
+      sub:
+        siblings.length > 1
+          ? { labels: siblings.map(partLabel), active: at, step: (delta) => setOpenPart(romId, siblings[(at + delta + siblings.length) % siblings.length]) }
+          : undefined,
+      items: [{ id: part, label: partLabel(part) }],
+      page: { ...page, open: true },
+      leave: () => setOpenPart(romId, null),
+      detail: (_, row) => ({ title: partLabel(part), content: pageDetail(cat, romId, game, part, row) }),
+      activate: () => {},
+      panel: () =>
+        rows.length
+          ? ({
+              rows: rows.map((r) => r.id),
+              // Installation : le curseur arrive sur ce que « Jouer » lance (ou ce qui est conseillé).
+              initial: offer && offerRow(offer),
+              activate: (row) => activateRow(cat, romId, part, row),
+              browseOnly: part === "achievements" || part === "controls",
+              // Avis : ← → change la note, la difficulté, ou « terminé à ».
+              adjust: part === "reviews" ? (row, delta) => adjustReview(romId, row, delta) : undefined,
+              adjustable: part === "reviews" ? reviewAdjustable : undefined,
+            } satisfies PanelDef)
+          : { rows: ["scroll"], scroll: true, activate: () => {} },
+    };
+  }
+
+  const error = pageError(cat, romId);
+  const groups = GROUPS.map((g) => ({ ...g, parts: g.parts.filter((p) => available.has(p)) })).filter((g) => g.parts.length);
+  return {
+    ...common,
+    menuTitle: "",
+    items: [
+      { id: "play", label: playLabel(cat, romId, game) },
+      ...(error ? [] : groups).map((g): NierMenuItem => ({ id: g.id, label: ct(g.label), badge: groupBadge(cat, romId, g.id, g.parts) })),
+    ],
+    page: { ...page, status: error ? <Text>{error}</Text> : progressMeter(cat, romId) },
+    detail: () => ({ title: name, content: null }),
+    activate: (id) => {
+      const first = groups.find((g) => g.id === id)?.parts[0];
+      if (!first && !(pendingExes(cat, romId).length && !cat.progress[romId])) return playActivate(cat, romId, game);
+      playSfx("open");
+      setOpenPart(romId, first ?? "play");
+    },
+    hint: (id) => {
+      if (id !== "play") return ct("hintOpen");
+      const p = cat.progress[romId];
+      if (p) return p.phase === "cancel" ? undefined : p.phase === "paused" ? ct("actionResume") : ct("hintCancel");
+      if (pendingExes(cat, romId).length) return ct("choose");
+      return isInstalled(cat, romId, game) ? ct("hintLaunch") : ct("actionInstall");
     },
   };
 }

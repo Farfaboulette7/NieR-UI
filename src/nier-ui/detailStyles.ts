@@ -85,7 +85,7 @@ export const NIER_DETAIL_CSS = `
   display: grid;
   grid-template-columns: auto 1fr;
   margin: 0;
-  font-size: 17px;
+  font-size: 19px;
 }
 .nier-game-fields dt,
 .nier-game-fields dd {
@@ -109,7 +109,7 @@ export const NIER_DETAIL_CSS = `
   display: flex;
   justify-content: space-between;
   margin-bottom: 6px;
-  font-size: 16px;
+  font-size: 18px;
   letter-spacing: var(--nier-tracking-wide);
 }
 .nier-ach-progress-bar {
@@ -143,7 +143,7 @@ export const NIER_DETAIL_CSS = `
 .nier-ach-item[data-selected="true"] {
   opacity: 1;
   background-color: var(--nier-low);
-  color: var(--nier-high);
+  color: var(--nier-on-low);
 }
 .nier-ach-item[data-selected="true"] .nier-ach-desc,
 .nier-ach-item[data-selected="true"] .nier-ach-note {
@@ -165,11 +165,7 @@ export const NIER_DETAIL_CSS = `
   display: block;
   filter: sepia(0.35);
 }
-.nier-ach-item[data-achieved="false"] /* Pas d'image (messages, avis) : pas de case vide. */
-.nier-ach-icon:empty {
-  display: none;
-}
-.nier-ach-icon img {
+.nier-ach-item[data-achieved="false"] .nier-ach-icon img {
   filter: grayscale(1);
 }
 .nier-ach-text {
@@ -180,7 +176,7 @@ export const NIER_DETAIL_CSS = `
   gap: 2px;
 }
 .nier-ach-name {
-  font-size: 16px;
+  font-size: 19px;
 }
 /* Petit texte secondaire : graisse normale, plus lisible à distance de console portable. */
 .nier-ach-desc,
@@ -189,12 +185,12 @@ export const NIER_DETAIL_CSS = `
 }
 .nier-ach-desc {
   white-space: pre-line;
-  font-size: 14px;
+  font-size: 17px;
   color: var(--nier-text-dim);
 }
 .nier-ach-note {
   flex: none;
-  font-size: 13px;
+  font-size: 17px;
   color: var(--nier-text-dim);
 }
 
@@ -223,32 +219,42 @@ export const NIER_DETAIL_CSS = `
 .nier-options {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 10px;
   margin: 0;
-  padding: 0;
+  padding: 5px 0;
   list-style: none;
 }
 .nier-option {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   width: 100%;
-  padding: 7px 12px;
-  font-size: 16px;
+  min-height: 50px;
+  padding: 0 16px;
+  font-size: 20px;
   text-align: left;
-  color: var(--nier-low);
-  background-color: transparent;
-  border-bottom: var(--nier-line) solid var(--nier-mid-trans);
+  color: var(--nier-text);
+  background-color: var(--nier-high-mid);
   transition: background-color var(--nier-fast) linear, color var(--nier-fast) linear;
 }
 .nier-option[data-selected="true"] {
   background-color: var(--nier-low);
-  color: var(--nier-high);
+  color: var(--nier-on-low);
+  box-shadow: var(--nier-drop) var(--nier-drop) 0 var(--nier-shadow);
+}
+.nier-option[data-selected="true"]::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+  border: solid var(--nier-low);
+  border-width: var(--nier-line) 0;
+  pointer-events: none;
 }
 .nier-option-mark {
   flex: none;
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   border: var(--nier-line) solid currentColor;
 }
 .nier-option[data-active="true"] .nier-option-mark {
@@ -263,19 +269,18 @@ export const NIER_DETAIL_CSS = `
 }
 .nier-option-badge {
   flex: none;
-  font-size: 14px;
-  opacity: 0.8;
+  font-size: 18px;
 }
 .nier-options-title {
   margin: 18px 0 8px;
-  font-size: 15px;
+  font-size: 18px;
   letter-spacing: var(--nier-tracking-wide);
   color: var(--nier-text-dim);
 }
 
 .nier-game-description {
   margin: 0;
-  font-size: 17px;
-  line-height: 1.6;
+  font-size: 20px;
+  line-height: 1.45;
 }
 `;

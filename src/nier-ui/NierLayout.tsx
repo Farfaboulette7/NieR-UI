@@ -8,6 +8,8 @@ import { NIER_OVERLAY_CSS } from "./overlayStyles";
 import { NIER_BOX_CSS } from "./boxStyles";
 import { NIER_GRID_CSS } from "./gridStyles";
 import { NierGlyph } from "./NierChrome";
+import { NierPage, type NierPageView } from "./NierPage";
+import { NIER_PAGE_CSS } from "./pageStyles";
 import { NierGrid, type NierGridView } from "./NierGrid";
 
 // Aucune dépendance à Decky ici : ce module ne connaît que React.
@@ -54,6 +56,8 @@ export interface NierLayoutProps {
 
   /** Grille à la place du menu et de la zone de droite. */
   grid?: NierGridView;
+  /** Page d'un jeu, idem. */
+  page?: NierPageView;
 
   /** Bandeau sombre au-dessus de la zone de détail. */
   detailTitle?: string;
@@ -72,7 +76,7 @@ export interface NierLayoutProps {
 
 /** Injecte police, tokens et styles. Une seule fois par arbre suffit. */
 export function NierStyles() {
-  return <style>{NIER_FONTS_CSS + NIER_TOKENS_CSS + NIER_LAYOUT_CSS + NIER_DETAIL_CSS + NIER_CHROME_CSS + NIER_OVERLAY_CSS + NIER_BOX_CSS + NIER_GRID_CSS}</style>;
+  return <style>{NIER_FONTS_CSS + NIER_TOKENS_CSS + NIER_LAYOUT_CSS + NIER_DETAIL_CSS + NIER_CHROME_CSS + NIER_OVERLAY_CSS + NIER_BOX_CSS + NIER_GRID_CSS + NIER_PAGE_CSS}</style>;
 }
 
 interface MenuRowProps {
@@ -204,6 +208,7 @@ export function NierLayout({
   onItemSelect,
   onItemActivate,
   grid,
+  page,
   detailTitle,
   detailFocused = false,
   detailRef,
@@ -235,6 +240,24 @@ export function NierLayout({
       list.scrollTop = item.offsetTop + item.offsetHeight + margin - list.clientHeight;
     }
   }, [activeItemId, activeTabId, win.start]);
+
+  // Titre d'une liste ou d'une partie de page, et ses onglets L2 / R2.
+  const bar = (
+    <div className="nier-grid-bar">
+      {menuTitle && <h2>{menuTitle}</h2>}
+      {subTabs && (
+        <div className="nier-grid-filters" role="tablist">
+          <NierGlyph button="L2" />
+          {subTabs.labels.map((l, i) => (
+            <button key={l} type="button" role="tab" className="nier-tab" aria-selected={i === subTabs.active} onClick={() => subTabs.onChange?.(i)}>
+              {l}
+            </button>
+          ))}
+          <NierGlyph button="R2" />
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="nier-root" data-nier-theme={theme}>
@@ -268,24 +291,13 @@ export function NierLayout({
 
       <div className="nier-rule" aria-hidden="true" />
 
-      {grid ? (
+      {page ? (
+      <NierPage page={page} bar={bar} items={menuItems} activeId={activeItemId} onSelect={select} onActivate={activate} contentKey={activeItemId} contentRef={detailRef}>
+        {children}
+      </NierPage>
+      ) : grid ? (
       <main className="nier-grid-body">
-        {(menuTitle || subTabs) && grid.kind === "covers" && (
-          <div className="nier-grid-bar">
-            <h2>{menuTitle}</h2>
-            {subTabs && (
-              <div className="nier-grid-filters" role="tablist">
-                <NierGlyph button="L2" />
-                {subTabs.labels.map((l, i) => (
-                  <button key={l} type="button" role="tab" className="nier-tab" aria-selected={i === subTabs.active} onClick={() => subTabs.onChange?.(i)}>
-                    {l}
-                  </button>
-                ))}
-                <NierGlyph button="R2" />
-              </div>
-            )}
-          </div>
-        )}
+        {(menuTitle || subTabs) && grid.kind === "covers" && bar}
         {menuItems.length ? (
           <NierGrid key={activeTabId} grid={grid} items={menuItems} activeId={menuItems[activeIndex].id} onSelect={select} onActivate={activate} />
         ) : (

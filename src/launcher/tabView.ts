@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { NierGridView, NierMenuItem } from "../nier-ui";
+import type { NierGridView, NierMenuItem, NierPageView } from "../nier-ui";
 
 /** Liste de la zone de droite qui peut prendre la main. */
 export interface PanelDef {
@@ -23,6 +23,10 @@ export interface TabView {
   items: NierMenuItem[];
   /** Grille à la place du menu et de la zone de droite (`detail` : message d'une liste vide). */
   grid?: NierGridView;
+  /** Page d'un jeu : visuel à gauche ; partie ouverte, son panneau a tout de suite la main. */
+  page?: NierPageView;
+  /** B dans une partie ouverte de la page : retour à ses boutons. */
+  leave?: () => void;
   /** Zone de droite pour l'item sélectionné (undefined si la liste est vide) ; `row` : ligne choisie dans son panneau. */
   detail: (id: string | undefined, row?: string) => { title: string; content: ReactNode };
   activate: (id: string) => void;

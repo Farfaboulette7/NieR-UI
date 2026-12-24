@@ -16,6 +16,7 @@ const BORDER = svg(
 
 export const NIER_LAYOUT_CSS = `
 .nier-root {
+  --nier-cursor-mask: ${SELECTOR};
   position: relative;
   width: 100%;
   height: 100%;
@@ -255,8 +256,8 @@ export const NIER_LAYOUT_CSS = `
   width: 36px;
   height: 23px;
   background-color: var(--nier-ink);
-  -webkit-mask: ${SELECTOR} no-repeat center / contain;
-  mask: ${SELECTOR} no-repeat center / contain;
+  -webkit-mask: var(--nier-cursor-mask) no-repeat center / contain;
+  mask: var(--nier-cursor-mask) no-repeat center / contain;
   animation: nier-cursor 1.4s ease-in-out infinite;
 }
 

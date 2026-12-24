@@ -75,7 +75,8 @@ function Cover({ images, ...cell }: CellProps & { images: (id: string) => string
   );
 }
 
-function Button({ big, ...cell }: CellProps & { big?: boolean }) {
+/** Bouton de menu : carré, libellé, texte à droite. */
+export function NierButton({ big, ...cell }: CellProps & { big?: boolean }) {
   return (
     <button {...cellProps(cell)} className="nier-menu-item" data-big={!!big}>
       <span className="nier-menu-item-mark" aria-hidden="true" />
@@ -152,7 +153,7 @@ function Tiles({ grid, items, activeId, onSelect, onActivate }: GridProps) {
     <div className="nier-tiles" role="listbox" ref={ref}>
       <div className="nier-tiles-head">
         {items.slice(0, head).map((item) => (
-          <Button key={item.id} {...cell(item)} />
+          <NierButton key={item.id} {...cell(item)} />
         ))}
       </div>
       {grid.note && <p className="nier-game-description">{grid.note}</p>}
@@ -184,7 +185,7 @@ function Home({ grid, items, activeId, onSelect, onActivate }: GridProps) {
           <h1>{grid.hero?.title}</h1>
           <p>{grid.hero?.meta}</p>
           {items.slice(0, 2).map((item, i) => (
-            <Button key={item.id} {...cell(item)} big={i === 0} />
+            <NierButton key={item.id} {...cell(item)} big={i === 0} />
           ))}
         </div>
       </div>

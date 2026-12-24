@@ -268,7 +268,9 @@ export function LauncherPage() {
       ? panelDef.rows.includes(panel.row)
         ? panel.row
         : panelDef.rows[0]
-      : undefined;
+      : view.page?.open && panelDef
+        ? (panelDef.rows.find((r) => r === panelDef.initial) ?? panelDef.rows[0])
+        : undefined;
   const detail = view.detail(current?.id, panelRow);
   const hint = current && view.hint?.(current.id);
 
@@ -280,6 +282,12 @@ export function LauncherPage() {
     setMusicOpen(true);
     const playing = currentTrackId();
     if (playing) setItems((remembered.items = { ...remembered.items, music: `t:${playing}` }));
+  };
+
+  const stepSub = (delta: number) => {
+    playSfx("tab");
+    setPanel(null);
+    view.sub?.step(delta);
   };
 
   const onPanelAction = (action: NierAction, repeat: boolean): boolean => {
@@ -304,6 +312,11 @@ export function LauncherPage() {
       case "left":
       case "right":
         if (panelDef.adjust?.(panelRow, action === "left" ? -1 : 1)) return true;
+        // Page d'un jeu : partie voisine, comme L2 / R2.
+        if (view.page) {
+          if (!repeat && view.sub) stepSub(action === "left" ? -1 : 1);
+          return true;
+        }
         if (action === "right") return true;
         playSfx("unfocus");
         setPanel(null);
@@ -311,7 +324,11 @@ export function LauncherPage() {
       case "back":
         playSfx("unfocus");
         setPanel(null);
+        view.leave?.();
         return true;
+      case "prevSub":
+      case "nextSub":
+        return !view.page;
       case "prevTab":
       case "nextTab":
         setPanel(null);
@@ -382,17 +399,15 @@ export function LauncherPage() {
         return true;
       case "prevSub":
       case "nextSub": {
-        if (catGame) return false;
         // Onglet Steam : Bibliothèque | Collections (la sélection de chacun est gardée).
-        if (steamOpen) {
+        if (steamOpen && !catGame) {
           playSfx("tab");
           setSteamSub(STEAM_SUBS[stepIndex(STEAM_SUBS.indexOf(steamSub), action === "prevSub" ? -1 : 1, STEAM_SUBS.length, true)]);
           return true;
         }
         // Autre barre au-dessus de la liste (filtres du Catalogue).
         if (!view.sub) return false;
-        playSfx("tab");
-        view.sub.step(action === "prevSub" ? -1 : 1);
+        stepSub(action === "prevSub" ? -1 : 1);
         return true;
       }
       case "secondary": {
@@ -500,6 +515,8 @@ export function LauncherPage() {
             title={catGame.title}
             status={<NierStatus time={time} battery={battery} wifi={wifi} bluetooth={bluetooth} />}
             menuTitle={catGame.menuTitle}
+            subTabs={catGame.sub && { labels: catGame.sub.labels, active: catGame.sub.active, onChange: (i) => stepSub(i - catGame.sub!.active) }}
+            page={catGame.page}
             menuItems={catGame.items}
             activeItemId={current?.id}
             onItemSelect={setItemId}
