@@ -72,8 +72,12 @@ export const NIER_GRID_CSS = `
   mask: var(--nier-cursor-mask) no-repeat center / contain;
   animation: nier-cursor 1.4s ease-in-out infinite;
 }
-/* Jaquettes : à hauteur du nom, l'encre se perdrait sur une image sombre. */
-.nier-covers .nier-grid-cursor::after { top: calc(100% - 19px); }
+/* Jaquettes : au centre de l'image (le nom prend 38 px), assez petite pour tenir entre deux cases. */
+.nier-covers .nier-grid-cursor::after {
+  left: -29px;
+  top: calc(50% - 19px);
+  width: 24px;
+}
 /* Rangée de l'accueil : les jaquettes se touchent presque, le cadre suffit. */
 .nier-home-row .nier-grid-cursor::after { content: none; }
 @keyframes nier-aim {
