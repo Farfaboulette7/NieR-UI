@@ -177,10 +177,7 @@ export const NIER_GRID_CSS = `
 }
 .nier-root .nier-letters button:disabled { opacity: 0.18; }
 .nier-root .nier-letters button[aria-current="true"] {
-  flex: 0 0 34px;
-  font-size: 24px;
-  color: var(--nier-on-low);
-  background-color: var(--nier-text);
+  font-weight: 700;
   opacity: 1;
 }
 /* Cartes du launcher PC : l'image, le nom dessous, et l'encre qui balaie la carte choisie. */
