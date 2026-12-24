@@ -28,6 +28,8 @@ export interface SteamGame {
   sizeOnDisk: number;
   /** Bannières 460×215, de la plus fiable à la moins fiable. */
   banners: string[];
+  /** Jaquettes verticales. */
+  covers: string[];
   /** Grandes images (« hero ») de la page du jeu. */
   heroes: string[];
   /** Raccourci non-Steam (jeu ajouté à la main, Heroic...). */
@@ -163,6 +165,7 @@ function toGame(a: any): SteamGame | null {
       ...appStoreUrls(["GetCustomLandcapeImageURLs", "GetCustomLandscapeImageURLs"], a),
       ...appStoreUrls(["GetLandscapeImageURLForApp", "GetCachedLandscapeImageURLForApp"], a),
     ],
+    covers: appStoreUrls(["GetCustomVerticalCapsuleURLs"], a),
     heroes: [
       ...appStoreUrls(["GetCustomHeroImageURLs"], a),
       ...appStoreUrls(["GetHeroImageURLForApp", "GetCachedHeroImageURLForApp"], a),

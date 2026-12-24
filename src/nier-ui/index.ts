@@ -1,5 +1,7 @@
 export { NierLayout, NierStyles } from "./NierLayout";
 export type { NierLayoutProps, NierTab, NierMenuItem } from "./NierLayout";
+export { nierGridMove, NierImage } from "./NierGrid";
+export type { NierGridView } from "./NierGrid";
 export { NierGameDetail } from "./NierGameDetail";
 export { NierBoxArt } from "./NierBoxArt";
 export type { NierBoxArtProps, NierBoxVisual } from "./NierBoxArt";

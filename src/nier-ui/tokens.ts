@@ -33,11 +33,13 @@ ${selector} {
   --nier-surface: #dcd8c0;
   --nier-shadow: #bab5a1;
   --nier-text: #454138;
-  --nier-vignette: rgba(78, 75, 66, 0.4);
+  --nier-on-low: #e6e1ca;        /* texte sur un fond d'encre */
+  /* Image « à l'encre » : jaquettes et consoles qui n'ont pas le curseur. */
+  --nier-ink-filter: grayscale(1) sepia(0.38) contrast(0.82) brightness(1.04);
 
-  /* Typographie : fine, espacée */
+  /* Typographie : graisse normale, l'écran du Deck est petit */
   --nier-font: "nier-ui-sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --nier-weight: 300;
+  --nier-weight: 400;
   --nier-tracking: 0.03rem;
   --nier-tracking-wide: 0.1rem;
   --nier-tracking-title: 0.5rem;
@@ -53,7 +55,7 @@ ${selector} {
 
   /* Mise en page (écran Steam Deck 1280x800) */
   --nier-gutter: 40px;
-  --nier-menu-width: 380px;
+  --nier-menu-width: 424px;
 }
 `;
 
@@ -73,6 +75,6 @@ export const NIER_TOKENS_CSS = `${nierTokensCss(".nier-root")}
   --nier-text: #dad4bb;
   --nier-text-dim: #c9c3a8;
   --nier-alert-text: #f0a58f;
-  --nier-vignette: rgba(0, 0, 0, 0.5);
+  --nier-on-low: #3a382f;
 }
 `;

@@ -4,13 +4,13 @@
 // Même structure que les autres onglets (TabView) : NieRDeck dessine, ce module
 // fournit le contenu.
 import type { ReactNode } from "react";
-import { NierGameDetail, NierMeter, NierOptionList, type NierMenuItem } from "../nier-ui";
+import { NierGameDetail, NierOptionList, type NierMenuItem } from "../nier-ui";
 import { playSfx } from "../launcher/audio";
 import type { PanelDef, TabView } from "../launcher/tabView";
+import { locale, t } from "../launcher/i18n";
 import { ct, type CatKey } from "./i18n";
 import { promptText } from "./prompt";
-import { CatBoxArt, hasBox } from "./boxArt";
-import { fullDetails, gamePageView, isInstalled, kindLabel } from "./gamePage";
+import { gamePageView, kindLabel } from "./gamePage";
 import { checkRa, loadRa, openRaProfile, raState } from "./store";
 import { myReportsView, myRequestsView, requestsCount, unreadReports } from "./community";
 import { friendsPresent, friendsView, newVersion, statsView, versionsView } from "./social";
@@ -19,11 +19,10 @@ import { adjustLimit, downloadsCount, downloadsView, limitLabel } from "./extras
 import {
   CAT_KINDS,
   configure,
-  gameBadge,
+  consoleIcon,
   imageUrl,
   isNewGame,
   loadConsoles,
-  loadDetails,
   loadList,
   logout,
   matchesKind,
@@ -46,19 +45,6 @@ const Text = ({ children }: { children: ReactNode }) => (
   </p>
 );
 
-// Fiche chargée quand le curseur s'arrête sur un jeu (pas à chaque jeu survolé).
-let detailTimer: ReturnType<typeof setTimeout> | undefined;
-let detailWanted: number | undefined;
-function wantDetails(cat: CatState, romId: number) {
-  if (cat.details[romId] || detailWanted === romId) return;
-  detailWanted = romId;
-  clearTimeout(detailTimer);
-  detailTimer = setTimeout(() => {
-    detailWanted = undefined;
-    void loadDetails(romId);
-  }, 350);
-}
-
 const listTitle = (cat: CatState, key: string) => {
   if (key === "installed") return ct("installed");
   if (key === "favorites") return ct("favorites");
@@ -67,44 +53,25 @@ const listTitle = (cat: CatState, key: string) => {
   return id === -1 ? ct("recomps") : (cat.consoles?.find((c) => c.id === id)?.name ?? ct("games"));
 };
 
-/** Aperçu d'un jeu dans la liste ; A ouvre sa page. */
-function gamePreview(cat: CatState, romId: number, game: CatGame | undefined): ReactNode {
-  const d = fullDetails(cat, romId);
-  const progress = cat.progress[romId];
-  const box = { boxFaces: d?.game?.boxFaces ?? game?.boxFaces, box3dUrl: d?.game?.box3dUrl ?? game?.box3dUrl, coverUrl: d?.game?.coverUrl ?? game?.coverUrl };
-  // Avec une boîte, la jaquette à plat n'est pas téléchargée.
-  const local = hasBox(box) ? undefined : imageUrl(box.coverUrl);
-  const status = game && gameBadge(game) ? gameBadge(game)! : progress ? ct("statusInstalling") : isInstalled(cat, romId, game) ? ct("statusInstalled") : ct("statusNotInstalled");
-  const failed = cat.details[romId];
-  const error = failed && typeof failed === "object" && "error" in failed ? failed.error : undefined;
-  return (
-    <div>
-      <NierGameDetail
-        image={local}
-        imageAlt={game?.name ?? d?.game?.name}
-        visual={hasBox(box) ? <CatBoxArt key={romId} source={box} /> : undefined}
-        compact
-        actions={
-          progress && (
-            <NierMeter
-              label={ct(`phase_${progress.phase}` as CatKey) ?? progress.phase}
-              value={progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0}
-              mutedLabel="…"
-            />
-          )
-        }
-        fields={[
-          { label: ct("console"), value: d?.game?.console || game?.console || "—" },
-          { label: ct("year"), value: String(d?.game?.releaseYear ?? game?.releaseYear ?? "—") },
-          { label: ct("kind"), value: kindLabel(game, d) },
-          { label: ct("status"), value: status },
-        ]}
-      />
-      {error && <Text>{ct("error", { error })}</Text>}
-      {!error && d?.game?.summary && <Text>{d.game.summary}</Text>}
-    </div>
-  );
+/** Étiquette d'une jaquette : seulement ce qui distingue le jeu (installé, mise à jour, nouveau). */
+function coverTag(cat: CatState, g: CatGame): Pick<NierMenuItem, "badge" | "alert"> {
+  const p = cat.progress[g.id];
+  if (p) return { badge: p.total > 0 ? `${Math.round((p.done / p.total) * 100)} %` : ct("badgeInstalling") };
+  if (g.update) return { badge: ct("tagUpdate"), alert: true };
+  if (g.installed) return { badge: ct("badgeInstalled") };
+  return isNewGame(g) ? { badge: ct("badgeNew") } : {};
 }
+
+const message = (text: string): ReactNode => <NierGameDetail art={false} description={text} />;
+
+const svgIcon = (d: string) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);
+/** Tuiles sans image sur le serveur : une puce pour les recomps, un écran pour le reste. */
+const RECOMP_ICON = svgIcon("M7 7h10v10H7zM9.5 7V3M14.5 7V3M9.5 21v-4M14.5 21v-4M7 9.5H3M7 14.5H3M21 9.5h-4M21 14.5h-4");
+const SCREEN_ICON = svgIcon("M3 5h18v12H3zM12 17v3M8 20h8");
 
 /** Page du jeu ouvert, glissée par-dessus la liste comme la page d'un jeu Steam ; null sinon. */
 export function catalogueGameView(cat: CatState): TabView | null {
@@ -114,18 +81,22 @@ export function catalogueGameView(cat: CatState): TabView | null {
   return gamePageView(cat, cat.openGame, game);
 }
 
-/** Onglet Catalogue : consoles, puis jeux de la console ouverte (la page du jeu est à part). */
+/** Écrans de l'onglet Amis ; les autres listes ouvertes sont dans l'onglet Jeux. */
+const SOCIAL_VIEWS: Record<string, () => TabView> = {
+  friends: friendsView,
+  trophies: trophiesView,
+  stats: statsView,
+  // Messages du joueur : ses signalements (discussions avec le support) et ses demandes de jeux.
+  "my-reports": myReportsView,
+  "my-requests": myRequestsView,
+  versions: versionsView,
+};
+export const isSocialList = (key: string | null) => !!key && key in SOCIAL_VIEWS;
+
+/** Onglet Jeux : consoles, puis jeux de la console ouverte (la page du jeu est à part). */
 export function catalogueView(cat: CatState): TabView {
   if (!cat.consoles) setTimeout(() => void loadConsoles(), 0);
-  const open = cat.openList;
-  // Messages du joueur : ses signalements (discussions avec le support) et ses demandes de jeux.
-  if (open === "my-reports") return myReportsView();
-  if (open === "my-requests") return myRequestsView();
-  if (open === "friends") return friendsView();
-  if (open === "stats") return statsView();
-  if (open === "trophies") return trophiesView();
-  if (open === "versions") return versionsView();
-  if (open === "platforms") return platformsView(cat);
+  const open = isSocialList(cat.openList) ? null : cat.openList;
   if (open === "downloads") return downloadsView();
   if (open) {
     const list = cat.lists[open];
@@ -135,24 +106,22 @@ export function catalogueView(cat: CatState): TabView {
     const games = (list?.games ?? []).filter((g) => matchesKind(g, cat.kind));
     const find = (id?: string) => games.find((g) => `g:${g.id}` === id);
     return {
-      menuTitle: `${listTitle(cat, open)}${games.length ? ` · ${games.length}` : ""}${list?.loading && games.length ? " …" : ""}`,
-      items: games.map((g): NierMenuItem => {
-        const badge = gameBadge(g) ?? (g.installed ? "✓" : undefined);
-        const fresh = isNewGame(g);
-        return {
-          id: `g:${g.id}`,
-          label: `${cat.favorites.has(g.id) ? "★ " : ""}${g.name}`,
-          badge: fresh ? (badge ? `${ct("badgeNew")} · ${badge}` : ct("badgeNew")) : badge,
-          muted: !g.installed && !cat.progress[g.id],
-        };
-      }),
+      menuTitle: `${listTitle(cat, open)}${games.length ? `, ${gamesCount(games.length)}` : ""}${list?.loading && games.length ? "…" : ""}`,
+      items: games.map((g): NierMenuItem => ({ id: `g:${g.id}`, label: `${cat.favorites.has(g.id) ? "★ " : ""}${g.name}`, ...coverTag(cat, g) })),
+      grid: {
+        kind: "covers",
+        images: (id) => [imageUrl(find(id)?.coverUrl)].filter(Boolean) as string[],
+        info: (id) => {
+          const g = find(id);
+          return g ? [g.releaseYear, kindLabel(g, undefined)].filter(Boolean).join(", ") : "";
+        },
+      },
       sub: {
         labels: CAT_KINDS.map((k) => ct(KIND_LABEL[k])),
         active: CAT_KINDS.indexOf(cat.kind),
         step: (delta) => stepKind(delta),
-        hint: ct("filterHint"),
       },
-      // ← → : lettre précédente / suivante (« # » : chiffres et autres alphabets).
+      // Stick droit : lettre précédente / suivante (« # » : chiffres et autres alphabets).
       jump: (id, delta) => {
         const g = find(id);
         if (!g || !games.length) return undefined;
@@ -174,122 +143,104 @@ export function catalogueView(cat: CatState): TabView {
         // Court, le pied de page est plein ; l'étoile et la notification disent l'état.
         return g ? ct("favoriteAdd") : undefined;
       },
-      detail: (id) => {
-        const game = find(id);
-        if (!game) {
-          const msg = list?.loading
+      detail: () => ({
+        title: listTitle(cat, open),
+        content: message(
+          list?.loading || !list
             ? ct("loading")
-            : list?.error
+            : list.error
               ? ct("error", { error: list.error })
-              : cat.kind !== "all" && list?.games.length
+              : cat.kind !== "all" && list.games.length
                 ? ct("emptyKind", { kind: ct(KIND_LABEL[cat.kind]) })
-                : ct("empty");
-          return { title: listTitle(cat, open), content: <NierGameDetail art={false} description={msg} /> };
-        }
-        wantDetails(cat, game.id);
-        return { title: game.name, content: gamePreview(cat, game.id, game) };
-      },
+                : ct("empty"),
+        ),
+      }),
       activate: (id) => {
         const game = find(id);
         if (!game) return;
         playSfx("confirm");
         setOpenGame(game.id);
       },
-      // Pas de « A Ouvrir » : le pied de page manque de place (filtre, lettre, favori).
-      hint: () => undefined,
+      hint: () => ct("openGame"),
       back: () => {
         playSfx("back");
-        setOpenList(open.startsWith("console:") ? "platforms" : null);
+        setOpenList(null);
         return true;
       },
     };
   }
 
   const consoles = cat.consoles ?? [];
-  const items: NierMenuItem[] = [
+  const head: NierMenuItem[] = [
     { id: "search", label: ct("search") },
     { id: "installed", label: ct("installed"), badge: cat.status?.data?.installed ? String(cat.status.data.installed) : undefined },
+    { id: "favorites", label: ct("favorites"), badge: cat.favorites.size ? String(cat.favorites.size) : undefined },
+    { id: "steam", label: t("tabSteam") },
     // File des téléchargements, seulement quand il y en a.
     ...(downloadsCount() ? [{ id: "downloads", label: ct("downloads"), badge: String(downloadsCount()) }] : []),
-    { id: "trophies", label: ct("trophies"), badge: trophiesBadge() },
-    { id: "favorites", label: ct("favorites"), badge: cat.favorites.size ? String(cat.favorites.size) : undefined },
+  ];
+  const find = (id: string) => consoles.find((c) => `console:${c.id}` === id);
+  return {
+    menuTitle: "",
+    items: [
+      ...head,
+      ...consoles.map((c) => ({
+        id: `console:${c.id}`,
+        label: c.id === -1 ? ct("recomps") : c.name,
+        badge: gamesCount(c.romCount),
+        icon: c.id === -1 ? RECOMP_ICON : SCREEN_ICON,
+      })),
+    ],
+    grid: {
+      kind: "tiles",
+      head: head.length,
+      images: (id) => {
+        const c = find(id);
+        const icon = c && consoleIcon(c);
+        return icon ? [icon] : [];
+      },
+      // Pas encore de consoles : dire pourquoi, sous les boutons.
+      note: consoles.length ? undefined : cat.consolesError ? ct("error", { error: cat.consolesError }) : cat.consoles ? ct("noConsoles") : ct("loading"),
+    },
+    detail: () => ({ title: "", content: null }),
+    activate: (id) => {
+      playSfx("confirm");
+      if (id === "search") void promptText(ct("searchTitle"), ct("searchLabel")).then((term) => term && setOpenList(`search:${term}`));
+      else setOpenList(id);
+    },
+    hint: () => ct("openGame"),
+  };
+}
+
+const SOCIAL_DESC = { friends: "friendsDesc", trophies: "trophiesDesc", stats: "statsDesc", "my-reports": "myReportsDesc", "my-requests": "myRequestsDesc", versions: "versionsDesc" } as const;
+
+/** Onglet Amis : amis, trophées, statistiques, messages et versions. */
+export function socialView(cat: CatState): TabView {
+  if (isSocialList(cat.openList)) return SOCIAL_VIEWS[cat.openList!]();
+  const items: NierMenuItem[] = [
     { id: "friends", label: ct("friends"), badge: friendsPresent() ? `● ${friendsPresent()}` : undefined },
+    { id: "trophies", label: ct("trophies"), badge: trophiesBadge() },
     { id: "stats", label: ct("stats") },
     { id: "my-reports", label: ct("myReports"), badge: unreadReports() ? `● ${unreadReports()}` : undefined },
     { id: "my-requests", label: ct("myRequests"), badge: requestsCount() ? String(requestsCount()) : undefined },
     { id: "versions", label: ct("versions"), badge: newVersion() ? ct("badgeNewVersion") : cat.status?.data?.version },
   ];
-  // Les plateformes (Recomps, consoles) sont regroupées sous « Jeux », juste après la recherche.
-  items.splice(1, 0, { id: "platforms", label: ct("platforms"), badge: consoles.length ? String(consoles.length) : undefined });
   return {
     menuTitle: ct("rootTitle"),
     items,
     detail: (id) => {
-      if (id === "search") return { title: ct("search"), content: <NierGameDetail art={false} description={ct("searchDesc")} /> };
-      if (id === "installed") return { title: ct("installed"), content: <NierGameDetail art={false} description={ct("installedDesc")} /> };
-      if (id === "favorites") return { title: ct("favorites"), content: <NierGameDetail art={false} description={ct("favoritesDesc")} /> };
-      if (id === "trophies") return { title: ct("trophies"), content: <NierGameDetail art={false} description={ct("trophiesDesc")} /> };
-      if (id === "platforms") {
-        const msg = cat.consolesError ? ct("error", { error: cat.consolesError }) : cat.consoles ? ct("platformsDesc", { n: consoles.filter((c) => c.id !== -1).length }) : ct("loading");
-        return { title: ct("platforms"), content: <NierGameDetail art={false} description={msg} /> };
-      }
-      if (id === "downloads") return { title: ct("downloads"), content: <NierGameDetail art={false} description={ct("downloadsDesc")} /> };
-      if (id === "friends") return { title: ct("friends"), content: <NierGameDetail art={false} description={ct("friendsDesc")} /> };
-      if (id === "stats") return { title: ct("stats"), content: <NierGameDetail art={false} description={ct("statsDesc")} /> };
-      if (id === "versions") return { title: ct("versions"), content: <NierGameDetail art={false} description={ct("versionsDesc")} /> };
-      if (id === "my-reports") return { title: ct("myReports"), content: <NierGameDetail art={false} description={ct("myReportsDesc")} /> };
-      if (id === "my-requests") return { title: ct("myRequests"), content: <NierGameDetail art={false} description={ct("myRequestsDesc")} /> };
-      const c = consoles.find((x) => `console:${x.id}` === id);
-      if (!c) {
-        const msg = cat.consolesError ? ct("error", { error: cat.consolesError }) : cat.consoles ? ct("noConsoles") : ct("loading");
-        return { title: ct("tab"), content: <NierGameDetail art={false} description={msg} /> };
-      }
-      return {
-        title: c.id === -1 ? ct("recomps") : c.name,
-        content: <NierGameDetail art={false} description={c.id === -1 ? ct("recompsDesc") : ct("consoleDesc", { n: c.romCount })} />,
-      };
-    },
-    activate: (id) => {
-      playSfx("confirm");
-      if (id === "search") {
-        void promptText(ct("searchTitle"), ct("searchLabel")).then((term) => term && setOpenList(`search:${term}`));
-      } else {
-        setOpenList(id);
-      }
-    },
-    hint: () => ct("actions"),
-  };
-}
-
-/** « Jeux » : les plateformes (Recomps, puis les consoles) ; A ouvre la liste de leurs jeux. */
-function platformsView(cat: CatState): TabView {
-  const consoles = cat.consoles ?? [];
-  return {
-    menuTitle: ct("platforms"),
-    items: consoles.map((c) => ({ id: `console:${c.id}`, label: c.id === -1 ? ct("recomps") : c.name, badge: String(c.romCount) })),
-    detail: (id) => {
-      const c = consoles.find((x) => `console:${x.id}` === id);
-      if (!c) {
-        const msg = cat.consolesError ? ct("error", { error: cat.consolesError }) : cat.consoles ? ct("noConsoles") : ct("loading");
-        return { title: ct("platforms"), content: <NierGameDetail art={false} description={msg} /> };
-      }
-      return {
-        title: c.id === -1 ? ct("recomps") : c.name,
-        content: <NierGameDetail art={false} description={c.id === -1 ? ct("recompsDesc") : ct("consoleDesc", { n: c.romCount })} />,
-      };
+      const item = items.find((i) => i.id === id) ?? items[0];
+      return { title: item.label, content: message(ct(SOCIAL_DESC[item.id as keyof typeof SOCIAL_DESC])) };
     },
     activate: (id) => {
       playSfx("confirm");
       setOpenList(id);
     },
     hint: () => ct("openGame"),
-    back: () => {
-      playSfx("back");
-      setOpenList(null);
-      return true;
-    },
   };
 }
+
+export const gamesCount = (n: number) => ct(n > 1 ? "gamesCount" : "gameCount", { n: n.toLocaleString(locale()) });
 
 const KIND_LABEL: Record<CatKind, CatKey> = { all: "kindAll", installed: "kindInstalled", recomp: "kindRecomp", emulation: "kindEmu" };
 

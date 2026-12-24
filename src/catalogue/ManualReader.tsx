@@ -62,7 +62,7 @@ export function ManualReader({ view, status, footerStart }: { view: ManualView; 
     <div className="nier-root nier-manual">
       <style>{MANUAL_CSS}</style>
       <header className="nier-header">
-        <h1 className="nier-title" data-length={view.title.length > 34 ? "very-long" : view.title.length > 22 ? "long" : undefined}>
+        <h1 className="nier-title">
           {view.title}
         </h1>
         <div className="nier-header-status">{status}</div>

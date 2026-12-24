@@ -167,10 +167,10 @@ export const NIER_CHROME_CSS = `
 .nier-hint-glyph {
   display: inline-grid;
   place-items: center;
-  min-width: 26px;
-  height: 26px;
+  min-width: 28px;
+  height: 28px;
   padding: 0 6px;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 400;
   letter-spacing: 0;
   background-color: var(--nier-low);

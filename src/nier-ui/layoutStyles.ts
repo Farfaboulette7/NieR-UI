@@ -37,20 +37,8 @@ export const NIER_LAYOUT_CSS = `
 }
 .nier-root *, .nier-root *::before, .nier-root *::after { box-sizing: border-box; }
 
-/* Vignettage "théâtre" des bords (light.scss) */
-.nier-root::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 10;
-  background:
-    linear-gradient(to right, rgba(78, 75, 66, 0.2), transparent 30%, transparent 80%, var(--nier-vignette)),
-    radial-gradient(transparent 55%, var(--nier-vignette));
-}
-
-/* Boutons : reset commun aux onglets et items */
-.nier-root button {
+/* Boutons : reset commun aux onglets et items (:where : les tailles de chaque bouton l'emportent) */
+:where(.nier-root) button {
   font: inherit;
   letter-spacing: inherit;
   color: inherit;
@@ -63,48 +51,32 @@ export const NIER_LAYOUT_CSS = `
   appearance: none;
 }
 
-/* ---------- En-tête : titre + onglets ---------- */
+/* ---------- En-tête : onglets, ou titre de la page ---------- */
 .nier-header {
   min-width: 0;
   display: flex;
-  align-items: flex-end;
-  gap: 40px;
-  padding: 24px var(--nier-gutter) 10px;
+  align-items: center;
+  gap: 14px;
+  height: 74px;
+  padding: 0 var(--nier-gutter);
 }
 .nier-header-status {
   flex-shrink: 0;
   margin-left: auto;
-  align-self: center;
 }
 .nier-title {
   margin: 0;
   min-width: 0;
   /* Un nom de jeu peut être long : une ligne, coupée proprement. */
-  padding: 0 4px 4px 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 40px;
-  font-weight: 400;
-  line-height: 1;
-  text-transform: uppercase;
-  letter-spacing: var(--nier-tracking-title);
-  text-shadow: 4px 4px 0 var(--nier-shadow);
-}
-/* Titre long (nom de jeu) : plus petit, puis coupé, pour laisser la place à la barre d'état. */
-.nier-title[data-length="long"] {
   font-size: 32px;
-  letter-spacing: 0.12em;
-  line-height: 40px; /* même hauteur d'en-tête qu'un titre court */
-}
-.nier-title[data-length="very-long"] {
-  font-size: 26px;
-  letter-spacing: 0.08em;
-  line-height: 40px; /* même hauteur d'en-tête qu'un titre court */
+  font-weight: 400;
 }
 .nier-tabs {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -126,9 +98,10 @@ export const NIER_LAYOUT_CSS = `
     box-shadow var(--nier-fast) linear;
 }
 .nier-tab {
-  min-width: 112px;
-  padding: 7px 18px;
-  font-size: 19px;
+  min-width: 122px;
+  height: 48px;
+  padding: 0 20px;
+  font-size: 21px;
   text-align: center;
 }
 /* Filets haut/bas qui encadrent l'élément actif */
@@ -150,7 +123,7 @@ export const NIER_LAYOUT_CSS = `
 .nier-menu-item[aria-selected="true"],
 .nier-menu-item:focus-visible {
   background-size: 100% 100%;
-  color: var(--nier-high);
+  color: var(--nier-on-low);
   box-shadow: var(--nier-drop) var(--nier-drop) 0 var(--nier-shadow);
 }
 .nier-tab[aria-selected="true"]::before,
@@ -165,8 +138,8 @@ export const NIER_LAYOUT_CSS = `
   height: 16px;
   margin: 0 var(--nier-gutter);
   background-color: var(--nier-ink);
-  -webkit-mask: ${BORDER} repeat-x left top / auto 16px;
-  mask: ${BORDER} repeat-x left top / auto 16px;
+  -webkit-mask: ${BORDER} round left top / auto 16px;
+  mask: ${BORDER} round left top / auto 16px;
   opacity: 0.8;
 }
 
@@ -222,9 +195,9 @@ export const NIER_LAYOUT_CSS = `
   position: relative; /* référence des offsetTop pour le défilement auto */
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   margin: 0;
-  padding: 4px 6px 8px 40px; /* marge gauche : place du curseur */
+  padding: 6px 6px 8px 46px; /* marge gauche : place du curseur */
   list-style: none;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -236,19 +209,24 @@ export const NIER_LAYOUT_CSS = `
   pointer-events: none;
 }
 .nier-menu-spacer[data-edge="before"] {
-  margin-bottom: -8px;
+  margin-bottom: -12px;
 }
 .nier-menu-spacer[data-edge="after"] {
-  margin-top: -8px;
+  margin-top: -12px;
 }
 .nier-menu-item {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   width: 100%;
-  padding: 9px 14px;
-  font-size: 20px;
+  min-height: 54px;
+  padding: 0 18px;
+  font-size: 22px;
   text-align: left;
+}
+.nier-menu-item[data-big="true"] {
+  min-height: 66px;
+  font-size: 27px;
 }
 /* Petit carré plein à gauche de chaque entrée */
 .nier-menu-item-mark {
@@ -266,17 +244,16 @@ export const NIER_LAYOUT_CSS = `
 }
 .nier-menu-item-badge {
   flex: none;
-  font-size: 16px;
-  opacity: 0.8;
+  font-size: 19px;
 }
 /* Curseur YoRHA (nier-selector.svg) qui oscille devant l'item actif */
 .nier-menu-item[aria-selected="true"]::after {
   content: "";
   position: absolute;
-  left: -38px;
+  left: -46px;
   top: 50%;
-  width: 30px;
-  height: 19px;
+  width: 36px;
+  height: 23px;
   background-color: var(--nier-ink);
   -webkit-mask: ${SELECTOR} no-repeat center / contain;
   mask: ${SELECTOR} no-repeat center / contain;
@@ -330,8 +307,7 @@ export const NIER_LAYOUT_CSS = `
   white-space: nowrap;
   margin: 0 var(--nier-gutter);
   padding: 10px 0 16px;
-  font-size: 16px;
-  border-top: var(--nier-line) solid var(--nier-mid);
+  font-size: 18px;
 }
 .nier-footer-group {
   display: flex;

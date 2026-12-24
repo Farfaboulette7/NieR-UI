@@ -81,7 +81,7 @@ export function NierStatus({
   );
 }
 
-export type NierButton = "A" | "B" | "X" | "Y" | "L1" | "R1" | "L2" | "R2" | "STEAM" | "QAM" | "VIEW" | "UPDOWN" | "LEFTRIGHT";
+export type NierButton = "A" | "B" | "X" | "Y" | "L1" | "R1" | "L2" | "R2" | "STEAM" | "QAM" | "VIEW" | "UPDOWN" | "LEFTRIGHT" | "RSTICK";
 
 /** ⧉ (View) : deux carrés décalés comme sur le Deck ; le caractère Unicode manque à la police NieR. */
 const VIEW_ICON = (
@@ -105,6 +105,7 @@ const GLYPH: Record<NierButton, ReactNode> = {
   VIEW: VIEW_ICON,
   UPDOWN: "↕",
   LEFTRIGHT: "↔",
+  RSTICK: "R ↕",
 };
 
 const SHAPE: Record<NierButton, "round" | "bumper" | "pill"> = {
@@ -121,16 +122,24 @@ const SHAPE: Record<NierButton, "round" | "bumper" | "pill"> = {
   VIEW: "round",
   UPDOWN: "round",
   LEFTRIGHT: "round",
+  RSTICK: "pill",
 };
+
+/** Le bouton seul, sans texte (de part et d'autre des onglets). */
+export function NierGlyph({ button }: { button: NierButton }) {
+  return (
+    <span className="nier-hint-glyph" data-shape={SHAPE[button]}>
+      {GLYPH[button]}
+    </span>
+  );
+}
 
 export function NierHint({ button, label }: { button: NierButton | NierButton[]; label: string }) {
   const buttons = Array.isArray(button) ? button : [button];
   return (
     <span className="nier-hint">
       {buttons.map((b) => (
-        <span key={b} className="nier-hint-glyph" data-shape={SHAPE[b]}>
-          {GLYPH[b]}
-        </span>
+        <NierGlyph key={b} button={b} />
       ))}
       <span className="nier-hint-label">{label}</span>
     </span>

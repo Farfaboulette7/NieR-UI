@@ -1,7 +1,7 @@
 import { Navigation, Router } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { NierGameDetail, NierHint, NierIntro, NierLayout, NierMeter, NierOptionList, NierSlideOver, NierStatus, type NierMenuItem, type NierOption } from "../nier-ui";
+import { nierGridMove, NierGameDetail, NierHint, NierImage, NierIntro, NierLayout, NierMeter, NierOptionList, NierSlideOver, NierStatus, type NierGridView, type NierMenuItem, type NierOption } from "../nier-ui";
 import { currentTrackId, loadMedia, playSfx, playTrack, useMedia, useNowPlaying, type NowPlaying } from "./audio";
 import { MusicFooter } from "./MusicFooter";
 import { GamePanel, openOriginalPage } from "./GamePage";
@@ -15,14 +15,17 @@ import { NierScreen } from "./NierScreen";
 import type { TabView } from "./tabView";
 import { ManualReader, manualAction } from "../catalogue/ManualReader";
 import { activateSupportRow, supportDetail, supportInfo, supportRows } from "../catalogue/extras";
-import { catalogueSettingsDetail, catalogueSettingsId, catalogueSettingsItem, catalogueSettingsPanel, catalogueGameView, catalogueView } from "../catalogue/CatalogueTab";
+import { catalogueSettingsDetail, catalogueSettingsId, catalogueSettingsItem, catalogueSettingsPanel, catalogueGameView, catalogueView, gamesCount, isSocialList, socialView } from "../catalogue/CatalogueTab";
 import { ct } from "../catalogue/i18n";
-import { catalogueReady, loadDetails, loadSheet, manualState, setOpenGame, useCatalogue } from "../catalogue/store";
-import { gamePageView } from "../catalogue/gamePage";
+import { catalogueReady, loadDetails, loadSheet, manualState, setOpenGame, setOpenList, useCatalogue } from "../catalogue/store";
+import { CatBoxArt, hasBox } from "../catalogue/boxArt";
+import { fullDetails, gamePageView } from "../catalogue/gamePage";
+import { readRightStick, useRightStick } from "./rightStick";
 import { updateSettings, useSettings, type NierSettings } from "./settings";
 import {
   formatLastPlayed,
   formatPlaytime,
+  launchGame,
   libraryDiagnostic,
   useSteamLibrary,
   type SteamCollection,
@@ -34,32 +37,26 @@ import { useBattery, useBluetooth, useClock, useWifi } from "./useSystemStatus";
 // Côté Decky : cette page possède l'état, les données et l'entrée manette ;
 // nier-ui ne fait que dessiner. Affichée à la place de l'accueil Steam.
 
-const TABS: { id: string; label: StringKey }[] = [
-  { id: "recent", label: "tabRecent" },
-  // Jeux hors Steam (raccourcis) : Bibliothèque et Collections, en sous-onglets (L2 / R2).
-  { id: "steam", label: "tabSteam" },
-  // Les musiques de fond (sortie de Système), juste après Farfa project.
-  { id: "music", label: "tabMusic" },
-  { id: "system", label: "tabSystem" },
+const TABS: { id: TabId; label: () => string }[] = [
+  { id: "recent", label: () => t("tabHome") },
+  { id: "games", label: () => t("tabGames") },
+  { id: "social", label: () => ct("tabSocial") },
+  // Réglages et musiques de fond.
+  { id: "system", label: () => t("tabSettings") },
 ];
+type TabId = "recent" | "games" | "social" | "system";
 
 type SteamSub = "library" | "collections";
 const STEAM_SUBS: SteamSub[] = ["library", "collections"];
 
 // Sélection mémorisée : on la retrouve en revenant d'une autre page Steam.
-const remembered: { tabId: string; steamSub: SteamSub; items: Record<string, string | undefined>; collectionId?: string; farfaPage: { tab: string; romId: number } | null } = {
-  tabId: TABS[0].id,
+const remembered: { tabId: TabId; musicOpen: boolean; steamSub: SteamSub; items: Record<string, string | undefined>; collectionId?: string; farfaPage: { tab: TabId; romId: number } | null } = {
+  tabId: "recent",
+  musicOpen: false,
   steamSub: "library",
   items: {},
   farfaPage: null,
 };
-
-/** Anciens onglets Bibliothèque et Collections : l'onglet Steam, sur le bon sous-onglet. */
-function migrateTab(id: string): string {
-  if (id !== "library" && id !== "collections") return id;
-  remembered.steamSub = id;
-  return "steam";
-}
 
 // L'animation d'ouverture (emblème YoRHa) se joue au démarrage, puis à chaque
 // sortie de veille si le launcher est à l'écran.
@@ -69,6 +66,8 @@ const SLEEP_GAP_MS = 8000;
 
 declare const SteamClient: any;
 
+/** Course du stick droit (degrés de rightStick) pour passer à la lettre suivante. */
+const LETTER_DEG = 25;
 
 export function LauncherPage() {
   const time = useClock();
@@ -117,31 +116,34 @@ export function LauncherPage() {
     };
   }, []);
 
-  const [tabId, setTabIdState] = useState(() => (remembered.tabId = migrateTab(remembered.tabId)));
+  const [tabId, setTabIdState] = useState(remembered.tabId);
+  const [musicOpen, setMusicOpenState] = useState(remembered.musicOpen);
   const [steamSub, setSteamSubState] = useState<SteamSub>(remembered.steamSub);
   const [items, setItems] = useState(remembered.items);
   const [collectionId, setCollectionIdState] = useState(remembered.collectionId);
-  // Une collection ouverte a sa propre sélection.
-  // Catalogue FarfaLauncher : onglet affiché seulement quand un serveur est réglé.
+  // Catalogue FarfaLauncher : consoles et amis affichés seulement quand un serveur est réglé.
   const cat = useCatalogue();
   const catReady = catalogueReady();
-  const tabs = TABS.map((x) => ({ id: x.id, label: t(x.label) }));
-  if (catReady) tabs.splice(2, 0, { id: "catalogue", label: ct("tab") });
+  const tabs = TABS.filter((x) => x.id !== "social" || catReady).map((x) => ({ id: x.id, label: x.label() }));
+  // Jeux hors Steam : ouverts depuis l'onglet Jeux, ou tout l'onglet sans serveur.
+  const steamOpen = tabId === "games" && (!catReady || cat.openList === "steam");
+  // Liste du serveur ouverte dans l'onglet affiché (Jeux et Amis ont chacun les leurs).
+  const catList = catReady && !steamOpen && (tabId === "games" || tabId === "social") && isSocialList(cat.openList) === (tabId === "social") ? cat.openList : null;
   // Jeu FarfaLauncher ouvert depuis Récents ou Steam (son raccourci) : la même page que dans
   // Farfa project, pas celle d'un jeu Steam. Gardée hors du composant (retour après une partie).
   const [farfaPage, setFarfaPageState] = useState(remembered.farfaPage);
-  const setFarfaPage = (p: { tab: string; romId: number } | null) => setFarfaPageState((remembered.farfaPage = p));
+  const setFarfaPage = (p: { tab: TabId; romId: number } | null) => setFarfaPageState((remembered.farfaPage = p));
   const farfaRom = catReady && farfaPage && farfaPage.tab === tabId ? farfaPage.romId : null;
   // Page d'un jeu Farfa project : glissée par-dessus la liste, comme la page d'un jeu Steam.
   const catGame =
-    tabId === "catalogue" && catReady
+    catList && cat.openGame != null
       ? catalogueGameView(cat)
       : farfaRom != null
         ? { ...gamePageView(cat, farfaRom, undefined), back: () => true }
         : null;
-  const catRom = tabId === "catalogue" ? cat.openGame : farfaRom;
+  const catRom = catList ? cat.openGame : farfaRom;
   const steamKey = steamSub === "collections" && collectionId ? `collection:${collectionId}` : `steam:${steamSub}`;
-  const baseKey = tabId === "steam" ? steamKey : tabId === "catalogue" && cat.openList ? `catalogue:${cat.openList}` : tabId;
+  const baseKey = steamOpen ? steamKey : catList ? `catalogue:${catList}` : tabId === "system" && musicOpen ? "music" : tabId;
   const tabKey = catGame ? `${baseKey}:${catRom}` : baseKey;
   // Fermeture animée de la page du jeu Farfa project (elle repart vers la droite).
   const [catClosing, setCatClosing] = useState(false);
@@ -158,14 +160,15 @@ export function LauncherPage() {
     const t = setTimeout(closeCatGame, 600);
     return () => clearTimeout(t);
   }, [catClosing]);
-  const setTabId = (id: string) => setTabIdState((remembered.tabId = migrateTab(id)));
+  const setTabId = (id: TabId) => setTabIdState((remembered.tabId = id));
+  const setMusicOpen = (open: boolean) => setMusicOpenState((remembered.musicOpen = open));
   const setSteamSub = (s: SteamSub) => setSteamSubState((remembered.steamSub = s));
   const setItemId = (id: string | undefined) => setItems((remembered.items = { ...remembered.items, [tabKey]: id }));
   const setCollectionId = (id: string | undefined) => setCollectionIdState((remembered.collectionId = id));
 
   const updates = useUpdateStatus(tabId === "system");
   const media = useMedia();
-  const nowPlaying = useNowPlaying(tabId === "music");
+  const nowPlaying = useNowPlaying(tabId === "system" && musicOpen);
   const sfxSetup = useSfxSetup();
   const steamSystem = useSteamSystem(tabId === "system");
   const storage = useStorage(tabId === "system");
@@ -209,12 +212,19 @@ export function LauncherPage() {
 
   // ───── Contenu de l'onglet courant ─────
   let view: TabView;
-  if (tabId === "steam" && steamSub === "library") {
-    view = gamesView(t("tabLibrary"), library.owned, library.error ?? t("noGames"), openGame);
-    view.menuTitle = t("libraryCount", { total: library.owned.length });
-  } else if (tabId === "recent") {
-    view = recentView(library.recent, library.error ?? t("noRecentGames"), openGame, cat.shortcuts);
-  } else if (tabId === "steam") {
+  // B sur les jeux hors Steam : retour aux consoles (s'il y en a).
+  const leaveSteam = catReady
+    ? () => {
+        playSfx("back");
+        setOpenList(null);
+        return true;
+      }
+    : undefined;
+  if (tabId === "recent") {
+    view = homeView(library.recent, library.error ?? t("noRecentGames"), openGame, cat);
+  } else if (steamOpen && steamSub === "library") {
+    view = gamesView(t("tabSteam"), library.owned, library.error ?? t("noGames"), openGame, leaveSteam);
+  } else if (steamOpen) {
     const collection = library.collections.find((c) => c.id === collectionId);
     view = collection
       ? gamesView(collection.name, collection.games, t("emptyCollection"), openGame, () => {
@@ -222,16 +232,28 @@ export function LauncherPage() {
           setCollectionId(undefined);
           return true;
         })
-      : collectionsView(library.collections, (id) => {
-          playSfx("confirm");
-          setCollectionId(id);
-        });
-  } else if (tabId === "music") {
-    view = musicView(settings, media, nowPlaying);
-  } else if (tabId === "catalogue" && catReady) {
+      : {
+          ...collectionsView(library.collections, (id) => {
+            playSfx("confirm");
+            setCollectionId(id);
+          }),
+          back: leaveSteam,
+        };
+  } else if (tabId === "games") {
     view = catalogueView(cat);
+  } else if (tabId === "social" && catReady) {
+    view = socialView(cat);
+  } else if (musicOpen) {
+    view = {
+      ...musicView(settings, media, nowPlaying),
+      back: () => {
+        playSfx("back");
+        setMusicOpen(false);
+        return true;
+      },
+    };
   } else {
-    view = systemView(settings, updates, media, sfxSetup, steamSystem, storage, cat);
+    view = systemView(settings, updates, media, sfxSetup, steamSystem, storage, cat, () => setMusicOpen(true));
   }
   // Sous la page du jeu Farfa project, la liste reste affichée telle quelle.
   const listView = view;
@@ -250,11 +272,12 @@ export function LauncherPage() {
   const detail = view.detail(current?.id, panelRow);
   const hint = current && view.hint?.(current.id);
 
-  // Pied de page : le morceau en cours mène à l'onglet Musique, sur ce morceau.
+  // Pied de page : le morceau en cours mène à la liste des musiques, sur ce morceau.
   const showMusic = () => {
     if (overlay) closeOverlay();
     setPanel(null);
-    setTabId("music");
+    setTabId("system");
+    setMusicOpen(true);
     const playing = currentTrackId();
     if (playing) setItems((remembered.items = { ...remembered.items, music: `t:${playing}` }));
   };
@@ -298,6 +321,40 @@ export function LauncherPage() {
     }
   };
 
+  const moveInGrid = (grid: NierGridView, move: "up" | "down" | "left" | "right"): boolean => {
+    if (!current) return true;
+    const next = view.items[nierGridMove(grid, view.items.indexOf(current), move, view.items.length)];
+    if (next !== current) {
+      playSfx("move");
+      setItemId(next.id);
+    }
+    return true;
+  };
+
+  // Stick droit : lettre suivante / précédente d'une longue liste.
+  const jumping = !!view.jump && !overlay && !catGame;
+  const jumpBy = useRef<(delta: number) => void>(() => {});
+  jumpBy.current = (delta) => {
+    const id = current && view.jump?.(current.id, delta);
+    if (!id || id === current.id) return;
+    playSfx("move");
+    setItemId(id);
+  };
+  useRightStick(jumping);
+  useEffect(() => {
+    if (!jumping) return;
+    let pushed = 0;
+    const iv = setInterval(() => {
+      const move = readRightStick()?.drx;
+      // Stick relâché : le reste d'un petit mouvement ne compte pas pour le suivant.
+      pushed = move ? pushed + move : 0;
+      if (Math.abs(pushed) < LETTER_DEG) return;
+      jumpBy.current(pushed > 0 ? 1 : -1);
+      pushed = 0;
+    }, 60);
+    return () => clearInterval(iv);
+  }, [jumping]);
+
   const onAction = (action: NierAction, repeat: boolean): boolean => {
     // Livret ouvert en plein écran : il prend toutes les commandes.
     if (manualState()) return manualAction(action, repeat);
@@ -315,6 +372,7 @@ export function LauncherPage() {
     switch (action) {
       case "up":
       case "down":
+        if (view.grid) return moveInGrid(view.grid, action);
         // Boucle sur un appui simple ; s'arrête aux bords quand le bouton est maintenu.
         if (list.length) {
           const next = list[stepIndex(index, action === "up" ? -1 : 1, list.length, !repeat)];
@@ -326,7 +384,7 @@ export function LauncherPage() {
       case "nextSub": {
         if (catGame) return false;
         // Onglet Steam : Bibliothèque | Collections (la sélection de chacun est gardée).
-        if (tabId === "steam") {
+        if (steamOpen) {
           playSfx("tab");
           setSteamSub(STEAM_SUBS[stepIndex(STEAM_SUBS.indexOf(steamSub), action === "prevSub" ? -1 : 1, STEAM_SUBS.length, true)]);
           return true;
@@ -345,7 +403,8 @@ export function LauncherPage() {
       case "nextTab": {
         // Page d'un jeu : pas d'onglets, comme sur la page d'un jeu Steam.
         if (catGame) return true;
-        const t = tabs.findIndex((x) => x.id === tabId);
+        // Le serveur peut disparaître (déconnexion) pendant que l'onglet Amis est ouvert.
+        const t = Math.max(0, tabs.findIndex((x) => x.id === tabId));
         playSfx("tab");
         setTabId(tabs[stepIndex(t, action === "prevTab" ? -1 : 1, tabs.length, true)].id);
         return true;
@@ -364,14 +423,7 @@ export function LauncherPage() {
       case "left":
       case "right": {
         if (!current) return true;
-        if (view.jump) {
-          const id = view.jump(current.id, action === "left" ? -1 : 1);
-          if (id && id !== current.id) {
-            playSfx("move");
-            setItemId(id);
-          }
-          return true;
-        }
+        if (view.grid) return moveInGrid(view.grid, action);
         view.adjust?.(current.id, action === "left" ? -1 : 1);
         return true;
       }
@@ -380,14 +432,7 @@ export function LauncherPage() {
     }
   };
 
-  const musicFooter = (
-    <>
-      <NierHint button="STEAM" label={t("menu")} />
-      <NierHint button="QAM" label={t("quickAccess")} />
-      <NierHint button="VIEW" label={t("steamHome")} />
-      <MusicFooter onClick={showMusic} />
-    </>
-  );
+  const musicFooter = <MusicFooter onClick={showMusic} />;
   const listDetailRef = useRef<HTMLDivElement>(null);
   const catDetailRef = useRef<HTMLDivElement>(null);
   const panelFooter = (
@@ -413,12 +458,15 @@ export function LauncherPage() {
       <NierLayout
         tabs={tabs}
         activeTabId={tabId}
-        onTabChange={setTabId}
+        onTabChange={(id) => setTabId(id as TabId)}
         status={<NierStatus time={time} battery={battery} wifi={wifi} bluetooth={bluetooth} />}
         menuTitle={listView.menuTitle}
         subTabs={
-          tabId === "steam" ? { labels: [t("tabLibrary"), t("tabCollections")], active: STEAM_SUBS.indexOf(steamSub) } : view.sub ? { labels: view.sub.labels, active: view.sub.active } : undefined
+          steamOpen
+            ? { labels: [t("tabLibrary"), t("tabCollections")], active: STEAM_SUBS.indexOf(steamSub), onChange: (i) => setSteamSub(STEAM_SUBS[i]) }
+            : listView.sub && { labels: listView.sub.labels, active: listView.sub.active, onChange: (i) => listView.sub!.step(i - listView.sub!.active) }
         }
+        grid={listView.grid}
         menuItems={listView.items}
         activeItemId={listCurrent?.id}
         onItemSelect={catGame ? () => {} : setItemId}
@@ -426,18 +474,17 @@ export function LauncherPage() {
         detailTitle={listDetail.title}
         detailFocused={listPanelRow !== undefined}
         detailRef={listDetailRef}
-        footerStart={musicFooter}
+        footerStart={!listView.grid && musicFooter}
         footer={
           listPanelRow !== undefined ? (
             panelFooter
           ) : (
             <>
-              <NierHint button={["L1", "R1"]} label={t("tabs")} />
-              {tabId === "steam" ? <NierHint button={["L2", "R2"]} label={t("subTabs")} /> : view.sub && <NierHint button={["L2", "R2"]} label={view.sub.hint} />}
-              {listView.jump && listView.jumpHint && <NierHint button="LEFTRIGHT" label={listView.jumpHint} />}
-              {listCurrent && listView.secondaryHint?.(listCurrent.id) && <NierHint button="X" label={listView.secondaryHint(listCurrent.id)!} />}
               {listCurrent && listView.adjustable?.(listCurrent.id) && <NierHint button="LEFTRIGHT" label={t("adjust")} />}
               {listHint && <NierHint button="A" label={listHint} />}
+              {listCurrent && listView.secondaryHint?.(listCurrent.id) && <NierHint button="X" label={listView.secondaryHint(listCurrent.id)!} />}
+              {listCurrent && listView.jumpHint && <NierHint button="RSTICK" label={listView.jumpHint} />}
+              {listView.grid && !listView.jump && settings.musicEnabled && <NierHint button="Y" label={t("music")} />}
               {listView.back && <NierHint button="B" label={t("back")} />}
             </>
           )
@@ -495,22 +542,6 @@ export function LauncherPage() {
 
 // ───────────── Vues des onglets ─────────────
 
-function gameDetail(game: SteamGame, source?: string): ReactNode {
-  return (
-    <NierGameDetail
-      image={game.banners}
-      imageAlt={game.name}
-      imageTag={source}
-      fields={[
-        { label: t("playtime"), value: formatPlaytime(game.playtime) },
-        { label: t("lastSession"), value: formatLastPlayed(game.lastPlayed) },
-        { label: t("size"), value: game.installed ? formatSize(game.sizeOnDisk) : "—" },
-        { label: t("status"), value: game.installed ? t("installed") : t("notInstalled") },
-      ]}
-    />
-  );
-}
-
 /** Jeu RomM d'un raccourci Steam créé par FarfaLauncher (null : jeu Steam ou autre raccourci). */
 function farfaRomOf(appid: number, shortcuts: Record<string, number>): number | null {
   const found = Object.entries(shortcuts).find(([, a]) => Number(a) === appid);
@@ -522,37 +553,53 @@ function setOpenFarfaGame(romId: number) {
   void loadDetails(romId).then(() => void loadSheet(romId));
 }
 
-/** Provenance d'un jeu lancé : Steam, FarfaLauncher (raccourci du Catalogue) ou autre raccourci. */
-function sourceOf(game: SteamGame, farfaAppids: Set<number>): string {
-  if (!game.shortcut) return t("srcSteam");
-  return farfaAppids.has(game.appid) ? t("srcFarfa") : t("srcOther");
-}
-
-/** Onglet Récents : les derniers jeux lancés ; leur provenance en bas à droite de l'affiche. */
-function recentView(games: SteamGame[], empty: string, open: (g: SteamGame) => void, shortcuts: Record<string, number>): TabView {
-  const farfa = new Set(Object.values(shortcuts).map(Number));
+/** Accueil : le dernier jeu en grand (le relancer, ouvrir sa page), puis les autres. */
+function homeView(games: SteamGame[], empty: string, open: (g: SteamGame) => void, cat: ReturnType<typeof useCatalogue>): TabView {
   const view = gamesView(t("recentlyPlayed"), games, empty, open);
-  const find = (id?: string) => games.find((g) => String(g.appid) === id);
-  view.detail = (id) => {
-    const game = find(id);
-    return game
-      ? { title: game.name, content: gameDetail(game, sourceOf(game, farfa)) }
-      : { title: t("recentlyPlayed"), content: <NierGameDetail art={false} description={empty} /> };
+  const [last, ...others] = games;
+  if (!last) return view;
+  const romId = farfaRomOf(last.appid, cat.shortcuts);
+  // Jeu de FarfaLauncher : sa boîte 3D, une fois sa fiche lue.
+  const game = romId != null ? fullDetails(cat, romId)?.game : undefined;
+  if (romId != null && !cat.details[romId] && catalogueReady()) setTimeout(() => void loadDetails(romId), 0);
+  // Au milieu d'une phrase : « hier », pas « Hier ».
+  const played = formatLastPlayed(last.lastPlayed).replace(/^./, (c) => c.toLowerCase());
+  return {
+    ...view,
+    menuTitle: "",
+    items: [{ id: "resume", label: t("resume") }, { id: "page", label: t("gamePage") }, ...others.map((g) => ({ id: String(g.appid), label: g.name }))],
+    grid: {
+      ...view.grid!,
+      kind: "home",
+      hero: {
+        title: last.name,
+        meta: last.playtime > 0 ? t("homePlayed", { time: formatPlaytime(last.playtime), last: played }) : t("homeLast", { last: played }),
+        visual: hasBox(game) ? <CatBoxArt key={romId} source={game} /> : <NierImage key={last.appid} sources={last.covers} fallback={null} />,
+      },
+    },
+    activate: (id) => {
+      if (id === "resume") {
+        playSfx("launch");
+        launchGame(last);
+      } else if (id === "page") open(last);
+      else view.activate(id);
+    },
+    hint: (id) => (id === "resume" ? t("resume") : t("open")),
   };
-  return view;
 }
 
 /** Onglet listant des jeux : A ouvre la page du jeu. */
 function gamesView(title: string, games: SteamGame[], empty: string, open: (g: SteamGame) => void, back?: () => boolean): TabView {
   const find = (id?: string) => games.find((g) => String(g.appid) === id);
   return {
-    menuTitle: `${title}${games.length ? ` · ${games.length}` : ""}`,
-    // Jeux non installés sur le Deck : estompés.
-    items: games.map((g) => ({ id: String(g.appid), label: g.name, badge: formatPlaytime(g.playtime, true), muted: !g.installed })),
-    detail: (id) => {
-      const game = find(id);
-      return game ? { title: game.name, content: gameDetail(game) } : { title, content: <NierGameDetail art={false} description={empty} /> };
+    menuTitle: `${title}${games.length ? `, ${gamesCount(games.length)}` : ""}`,
+    items: games.map((g) => ({ id: String(g.appid), label: g.name })),
+    grid: {
+      kind: "covers",
+      images: (id) => find(id)?.covers ?? [],
+      info: (id) => formatPlaytime(find(id)?.playtime ?? 0),
     },
+    detail: () => ({ title, content: <NierGameDetail art={false} description={empty} /> }),
     activate: (id) => {
       const game = find(id);
       if (game) open(game);
@@ -742,6 +789,7 @@ function systemView(
   system: SteamSystemState,
   storage: StorageDrive[],
   cat: ReturnType<typeof useCatalogue>,
+  openMusic: () => void,
 ): TabView {
   const status = updates.status;
   const sfxFound = !!media && Object.keys(media.sfx).length > 0;
@@ -828,6 +876,7 @@ function systemView(
     items: [
       { id: "options", label: t("nierOptions") },
       { id: "volume", label: t("volume") },
+      { id: "music", label: t("tabMusic"), badge: settings.musicEnabled ? t("on") : t("off") },
       { id: "language", label: t("language"), badge: LANGS.find((l) => l.id === settings.language)?.label },
       { id: "updates", label: t("updates"), badge: updates.checking ? "…" : status?.available ? `→ ${status.latest}` : status?.current },
       catalogueSettingsItem(cat),
@@ -838,6 +887,7 @@ function systemView(
     ],
     detail: (id, row) => {
       if (id === "options") return { title: t("nierOptions"), content: optionsDetail(row) };
+      if (id === "music") return { title: t("tabMusic"), content: <Text>{t("tracksHelp", { n: media?.music.length ?? 0 })}</Text> };
       if (id === "volume") return { title: t("volume"), content: volumeDetail(row) };
       if (id === "steam") return { title: t("steamSettings"), content: steamDetail(row) };
       if (id === "support") return { title: ct("supportProject"), content: supportDetail(row) };
@@ -894,7 +944,10 @@ function systemView(
       };
     },
     activate: (id) => {
-      if (id === "updates") {
+      if (id === "music") {
+        playSfx("confirm");
+        openMusic();
+      } else if (id === "updates") {
         playSfx("confirm");
         if (status?.available)
           installUpdate(status)
@@ -978,6 +1031,8 @@ function systemView(
           ? status?.available
             ? t("install")
             : t("check")
+          : id === "music"
+            ? t("open")
           : id === "diagnostic"
             ? undefined
             : t("choose"),

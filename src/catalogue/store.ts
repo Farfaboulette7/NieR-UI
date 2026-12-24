@@ -613,21 +613,34 @@ export function imageState(url: string | null | undefined): string | null | "loa
   return cur === undefined || cur === "loading" ? "loading" : cur;
 }
 
+/** Chaque image lance le moteur : quelques-unes à la fois, la dernière demandée d'abord (celle à l'écran). */
+const IMAGES_AT_ONCE = 4;
+const imageQueue: string[] = [];
+let imagesRunning = 0;
+
+function pumpImages() {
+  while (imagesRunning < IMAGES_AT_ONCE && imageQueue.length) {
+    const url = imageQueue.pop()!;
+    imagesRunning++;
+    backendImage(url)
+      .catch(() => null)
+      .then((local) => {
+        imagesRunning--;
+        state.images = { ...state.images, [url]: local ?? null };
+        changed();
+        pumpImages();
+      });
+  }
+}
+
 /** Image du serveur, servie en local (null : pas d'image). */
 export function imageUrl(url: string | null | undefined): string | undefined {
   if (!url) return undefined;
   const cur = state.images[url];
   if (cur === undefined) {
     state.images[url] = "loading";
-    backendImage(url)
-      .then((local) => {
-        state.images = { ...state.images, [url]: local ?? null };
-        changed();
-      })
-      .catch(() => {
-        state.images = { ...state.images, [url]: null };
-        changed();
-      });
+    imageQueue.push(url);
+    pumpImages();
     return undefined;
   }
   return cur && cur !== "loading" ? cur : undefined;
@@ -814,27 +827,21 @@ export function setKind(kind: CatKind) {
   changed();
 }
 
+/** Icône d'une console sur le serveur, la première qui existe (mêmes adresses que le launcher). */
+export function consoleIcon(c: CatConsole): string | undefined {
+  const base = state.status?.data?.serverUrl?.replace(/\/+$/, "");
+  if (!base || c.id === -1) return undefined;
+  for (const ext of ["svg", "ico"]) {
+    const icon = imageState(`${base}/assets/platforms/${encodeURIComponent(c.slug.toLowerCase())}.${ext}`);
+    if (icon === "loading") return undefined;
+    if (icon) return icon;
+  }
+  return undefined;
+}
+
 /** Filtre suivant / précédent (L2 / R2), en boucle. */
 export function stepKind(delta: number) {
   setKind(CAT_KINDS[(CAT_KINDS.indexOf(state.kind) + delta + CAT_KINDS.length) % CAT_KINDS.length]);
-}
-
-/**
- * Badge d'un jeu dans une liste, mêmes règles que les cartes du launcher (Library.tsx :
- * Installation… > Mise à jour disponible > Installé > comment y jouer, playBadge).
- */
-export function gameBadge(g: CatGame): string | undefined {
-  if (state.progress[g.id]) return ct("badgeInstalling");
-  if (g.update) return ct("badgeUpdate");
-  if (g.installed) return ct("badgeInstalled");
-  // Moteur d'avant les badges : rien de plus à dire.
-  if (!g.modes) return undefined;
-  if (g.pc) return g.available === false && g.detailsLoaded ? ct("badgeUnavailable") : undefined;
-  if (g.modes.recomp && g.modes.emulation) return ct("badgeRecompEmu");
-  if (g.modes.recomp) return ct("badgeRecomp");
-  if (g.modes.emulation) return ct("badgeEmu");
-  if (g.recomp) return ct("badgeUnavailable");
-  return ct("badgeNoEmu");
 }
 
 /** Abonnement React à l'état du Catalogue. */
@@ -857,7 +864,8 @@ export function setOpenList(key: string | null) {
   state.openList = key;
   state.openGame = null;
   changed();
-  if (key) void loadList(key);
+  // Les autres clés (« friends », « steam »…) sont des écrans, pas des listes de jeux du serveur.
+  if (key && /^(installed|favorites|console:.*|search:.*)$/.test(key)) void loadList(key);
 }
 
 /** Ouvre la page d'un jeu (null : retour à la liste). */

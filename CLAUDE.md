@@ -49,6 +49,8 @@ depuis le bouton du panneau d'accès rapide.
 ## Architecture
 
 - `src/nier-ui/` : couche visuelle **sans import Decky**, pour pouvoir la réutiliser ailleurs.
+- Accueil, consoles et listes de jeux : grilles (`src/nier-ui/NierGrid.tsx`), demandées par `grid` dans un
+  `TabView` ; le curseur s'y déplace avec `gridStep.ts` (`npm test`). Les autres écrans gardent le menu et la zone de droite.
 - `src/launcher/` : données Steam, manette, audio, thème Steam, réglages, traductions (`i18n.ts`).
 - `src/catalogue/` + `catalogue.py` : onglet Catalogue, qui appelle le moteur installé dans
   `~/homebrew/data/NieRDeck/bin/`.
