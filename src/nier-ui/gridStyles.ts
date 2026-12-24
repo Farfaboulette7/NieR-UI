@@ -2,6 +2,7 @@
 
 export const NIER_GRID_CSS = `
 .nier-grid-body {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -146,11 +147,41 @@ export const NIER_GRID_CSS = `
 }
 .nier-covers-window {
   display: grid;
-  grid-template-columns: repeat(7, 146px);
+  grid-template-columns: repeat(7, 140px);
   grid-auto-rows: 236px;
   justify-content: space-between;
   row-gap: 20px;
-  padding: 10px var(--nier-gutter);
+  padding: 10px 84px 10px var(--nier-gutter);
+}
+/* Lettres, dans la marge de droite : discrètes, sauf celle du jeu choisi. */
+.nier-letters {
+  position: absolute;
+  right: 14px;
+  top: 62px; /* sous la barre du titre */
+  bottom: 58px; /* au-dessus du nom du jeu */
+  display: flex;
+  flex-direction: column;
+  width: 32px;
+}
+.nier-root .nier-letters button {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--nier-text);
+  background: none;
+  opacity: 0.45;
+}
+.nier-root .nier-letters button:disabled { opacity: 0.18; }
+.nier-root .nier-letters button[aria-current="true"] {
+  flex: 0 0 34px;
+  font-size: 24px;
+  color: var(--nier-on-low);
+  background-color: var(--nier-text);
+  opacity: 1;
 }
 /* Cartes du launcher PC : l'image, le nom dessous, et l'encre qui balaie la carte choisie. */
 .nier-root .nier-covers .nier-cover {

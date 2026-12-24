@@ -51,6 +51,7 @@ depuis le bouton du panneau d'accès rapide.
 - `src/nier-ui/` : couche visuelle **sans import Decky**, pour pouvoir la réutiliser ailleurs.
 - Accueil, consoles et listes de jeux : grilles (`src/nier-ui/NierGrid.tsx`), demandées par `grid` dans un
   `TabView` ; le curseur s'y déplace avec `gridStep.ts` (`npm test`).
+  Lettres des listes de jeux (colonne et stick droit) : `launcher/letters.ts` ; un coup de stick = un pas : `stickFlick.ts`.
   Fond animé : `NierBackdrop.tsx`, repris de FarfaLauncher ; seulement `transform`, en pause sous une page ouverte.
   Mode sombre : palette `DARK` de `tokens.ts` (celle de FarfaLauncher), choisie par `nierTheme()`
   (`settings.ts`) et passée aussi aux menus Steam (`steamMenuTheme.ts`). Page d'un jeu : `NierPage.tsx`, demandée par `page`

@@ -13,6 +13,8 @@ export interface NierGridView {
   images: (id: string) => string[];
   /** À droite du nom du jeu choisi (`covers`). */
   info?: (id: string) => string;
+  /** Colonne de lettres (`covers`) : première case de chacune, ou rien ; `of` : la lettre d'une case. */
+  letters?: { list: { label: string; id?: string }[]; of: (id: string) => string };
   /** Jeu en grand (`home`). */
   hero?: { title: string; meta: string; visual: ReactNode };
 }
@@ -21,9 +23,9 @@ const COVER_COLUMNS = 7;
 const TILE_COLUMNS = 6;
 /** Ligne de jaquettes, écart compris, et taille d'une case (voir gridStyles). */
 const COVER_PITCH = 256;
-const COVER = { width: 146, height: 236 };
-/** Marges de la zone qui défile : la place du curseur. */
-const COVERS_PAD = { x: 40, y: 10 };
+const COVER = { width: 140, height: 236 };
+/** Marges de la zone qui défile : la place du curseur, et à droite celle des lettres. */
+const COVERS_PAD = { x: 40, right: 84, y: 10 };
 /** Lignes dessinées : celles de l'écran, une avant, une après. */
 const COVER_ROWS = 5;
 /** Une case qui ne fait que passer ne charge pas son image. */
@@ -143,12 +145,15 @@ function Covers({ grid, items, activeId, onSelect, onActivate }: GridProps) {
     const el = ref.current;
     if (!el) return;
     const top = row * COVER_PITCH;
-    el.scrollTop = Math.min(top, Math.max(el.scrollTop, top + COVER_PITCH - el.clientHeight));
+    const low = top + COVER_PITCH - el.clientHeight;
+    // Saut de plus d'une ligne vers le bas (lettre) : la ligne arrive en haut.
+    el.scrollTop = low - el.scrollTop > COVER_PITCH ? top : Math.min(top, Math.max(el.scrollTop, low));
     setWidth(el.clientWidth);
     measure();
   }, [row, rows]);
   const active = items[index];
-  const step = (width - 2 * COVERS_PAD.x - COVER.width) / (COVER_COLUMNS - 1);
+  const letter = grid.letters?.of(active.id);
+  const step = (width - COVERS_PAD.x - COVERS_PAD.right - COVER.width) / (COVER_COLUMNS - 1);
   // Liste raccourcie (filtre) : la fenêtre ne dépasse pas la fin.
   const from = Math.max(0, Math.min(first, rows - COVER_ROWS)) * COVER_COLUMNS;
   return (
@@ -163,6 +168,15 @@ function Covers({ grid, items, activeId, onSelect, onActivate }: GridProps) {
           <GridCursor box={width ? { x: COVERS_PAD.x + (index % COVER_COLUMNS) * step, y: COVERS_PAD.y + row * COVER_PITCH, ...COVER } : null} />
         </div>
       </div>
+      {grid.letters && (
+        <div className="nier-letters">
+          {grid.letters.list.map(({ label, id }) => (
+            <button key={label} type="button" aria-current={label === letter} disabled={!id} onClick={() => id && onSelect(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="nier-grid-info">
         <strong>{active.label}</strong>
         <span>{grid.info?.(active.id)}</span>

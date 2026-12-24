@@ -8,6 +8,7 @@ import { NierGameDetail, NierOptionList, type NierMenuItem } from "../nier-ui";
 import { playSfx } from "../launcher/audio";
 import type { PanelDef, TabView } from "../launcher/tabView";
 import { locale, t } from "../launcher/i18n";
+import { lettersNav } from "../launcher/letters";
 import { ct, type CatKey } from "./i18n";
 import { promptText } from "./prompt";
 import { gamePageView, kindLabel } from "./gamePage";
@@ -95,6 +96,7 @@ export function catalogueView(cat: CatState): TabView {
     // Filtre de la liste (Tous / Installés / Recomp / Émulation), comme la bibliothèque du launcher.
     const games = (list?.games ?? []).filter((g) => matchesKind(g, cat.kind));
     const find = (id?: string) => games.find((g) => `g:${g.id}` === id);
+    const { letters, jump } = lettersNav(games.map((g) => ({ id: `g:${g.id}`, name: g.name })));
     return {
       menuTitle: `${listTitle(cat, open)}${games.length ? `, ${gamesCount(games.length)}` : ""}${list?.loading && games.length ? "…" : ""}`,
       items: games.map((g): NierMenuItem => ({ id: `g:${g.id}`, label: `${cat.favorites.has(g.id) ? "★ " : ""}${g.name}`, ...coverTag(cat, g) })),
@@ -105,22 +107,14 @@ export function catalogueView(cat: CatState): TabView {
           const g = find(id);
           return g ? [g.releaseYear, kindLabel(g, undefined)].filter(Boolean).join(", ") : "";
         },
+        letters,
       },
       sub: {
         labels: CAT_KINDS.map((k) => ct(KIND_LABEL[k])),
         active: CAT_KINDS.indexOf(cat.kind),
         step: (delta) => stepKind(delta),
       },
-      // Stick droit : lettre précédente / suivante (« # » : chiffres et autres alphabets).
-      jump: (id, delta) => {
-        const g = find(id);
-        if (!g || !games.length) return undefined;
-        const present = LETTERS.filter((l) => games.some((x) => letterOf(x.name) === l));
-        const at = present.indexOf(letterOf(g.name));
-        const next = present[(at + delta + present.length) % present.length];
-        const target = games.find((x) => letterOf(x.name) === next);
-        return target ? `g:${target.id}` : undefined;
-      },
+      jump,
       jumpHint: ct("letterHint"),
       secondary: (id) => {
         const g = find(id);
@@ -233,14 +227,6 @@ export function socialView(): TabView {
 export const gamesCount = (n: number) => ct(n > 1 ? "gamesCount" : "gameCount", { n: n.toLocaleString(locale()) });
 
 const KIND_LABEL: Record<CatKind, CatKey> = { all: "kindAll", installed: "kindInstalled", recomp: "kindRecomp", emulation: "kindEmu" };
-
-const LETTERS = ["#", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
-
-/** Lettre d'un nom (letterOf du launcher) : sa première lettre sans accent, sinon « # ». */
-function letterOf(name: string): string {
-  const c = name.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").charAt(0).toUpperCase();
-  return c >= "A" && c <= "Z" ? c : "#";
-}
 
 // ───────────── Système → FarfaLauncher ─────────────
 

@@ -21,6 +21,8 @@ import { catalogueReady, loadDetails, loadSheet, manualState, setOpenGame, setOp
 import { CatBoxArt, hasBox } from "../catalogue/boxArt";
 import { fullDetails, gamePageView } from "../catalogue/gamePage";
 import { readRightStick, useRightStick } from "./rightStick";
+import { lettersNav } from "./letters";
+import { createFlick, FLICK_TICK_MS } from "./stickFlick";
 import { nierTheme, updateSettings, useSettings, type NierSettings } from "./settings";
 import {
   formatLastPlayed,
@@ -65,9 +67,6 @@ let introPlayed = false;
 const SLEEP_GAP_MS = 8000;
 
 declare const SteamClient: any;
-
-/** Course du stick droit (degrés de rightStick) pour passer à la lettre suivante. */
-const LETTER_DEG = 25;
 
 export function LauncherPage() {
   const time = useClock();
@@ -360,15 +359,12 @@ export function LauncherPage() {
   useRightStick(jumping);
   useEffect(() => {
     if (!jumping) return;
-    let pushed = 0;
+    const flick = createFlick();
     const iv = setInterval(() => {
-      const move = readRightStick()?.drx;
-      // Stick relâché : le reste d'un petit mouvement ne compte pas pour le suivant.
-      pushed = move ? pushed + move : 0;
-      if (Math.abs(pushed) < LETTER_DEG) return;
-      jumpBy.current(pushed > 0 ? 1 : -1);
-      pushed = 0;
-    }, 60);
+      // Vers le bas, `drx` est négatif (relevé sur le Deck) : lettre suivante.
+      const step = flick(-(readRightStick()?.drx ?? 0));
+      if (step) jumpBy.current(step);
+    }, FLICK_TICK_MS);
     return () => clearInterval(iv);
   }, [jumping]);
 
@@ -583,6 +579,8 @@ function homeView(games: SteamGame[], empty: string, open: (g: SteamGame) => voi
   const played = formatLastPlayed(last.lastPlayed).replace(/^./, (c) => c.toLowerCase());
   return {
     ...view,
+    jump: undefined, // derniers jeux : pas dans l'ordre alphabétique
+    jumpHint: undefined,
     menuTitle: "",
     items: [{ id: "resume", label: t("resume") }, { id: "page", label: t("gamePage") }, ...others.map((g) => ({ id: String(g.appid), label: g.name }))],
     grid: {
@@ -608,6 +606,7 @@ function homeView(games: SteamGame[], empty: string, open: (g: SteamGame) => voi
 /** Onglet listant des jeux : A ouvre la page du jeu. */
 function gamesView(title: string, games: SteamGame[], empty: string, open: (g: SteamGame) => void, back?: () => boolean): TabView {
   const find = (id?: string) => games.find((g) => String(g.appid) === id);
+  const { letters, jump } = lettersNav(games.map((g) => ({ id: String(g.appid), name: g.name })));
   return {
     menuTitle: `${title}${games.length ? `, ${gamesCount(games.length)}` : ""}`,
     items: games.map((g) => ({ id: String(g.appid), label: g.name })),
@@ -615,7 +614,10 @@ function gamesView(title: string, games: SteamGame[], empty: string, open: (g: S
       kind: "covers",
       images: (id) => find(id)?.covers ?? [],
       info: (id) => formatPlaytime(find(id)?.playtime ?? 0),
+      letters,
     },
+    jump,
+    jumpHint: ct("letterHint"),
     detail: () => ({ title, content: <NierGameDetail art={false} description={empty} /> }),
     activate: (id) => {
       const game = find(id);
