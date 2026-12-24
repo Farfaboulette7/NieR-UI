@@ -4,8 +4,8 @@ import { ConfirmModal, showModal, TextField } from "@decky/ui";
 import { useState } from "react";
 import { ct } from "./i18n";
 
-/** Texte saisi, ou null si la fenêtre est annulée. */
-export function promptText(title: string, label: string, initial = "", password = false): Promise<string | null> {
+/** Texte saisi, ou null si la fenêtre est annulée. `max` : longueur permise ; `empty` : un texte vide est une réponse. */
+export function promptText(title: string, label: string, initial = "", password = false, { max = Infinity, empty = false } = {}): Promise<string | null> {
   return new Promise((resolve) => {
     let done = false;
     const finish = (v: string | null) => {
@@ -21,7 +21,7 @@ export function promptText(title: string, label: string, initial = "", password 
           strOKButtonText={ct("ok")}
           strCancelButtonText={ct("cancel")}
           onOK={() => {
-            finish(value.trim() || null);
+            finish(value.trim() || (empty ? "" : null));
             closeModal?.();
           }}
           onCancel={() => {
@@ -30,7 +30,7 @@ export function promptText(title: string, label: string, initial = "", password 
           }}
           closeModal={closeModal}
         >
-          <TextField label={label} value={value} bIsPassword={password} focusOnMount bShowClearAction onChange={(e) => setValue(e.target.value)} />
+          <TextField label={label} value={value} bIsPassword={password} focusOnMount bShowClearAction onChange={(e) => setValue(e.target.value.slice(0, max))} />
         </ConfirmModal>
       );
     }

@@ -18,6 +18,7 @@ import { activateSupportRow, supportDetail, supportInfo, supportRows } from "../
 import { catalogueSettingsDetail, catalogueSettingsId, catalogueSettingsItem, catalogueSettingsPanel, catalogueGameView, catalogueView, gamesCount, socialKey, socialView } from "../catalogue/CatalogueTab";
 import { ct } from "../catalogue/i18n";
 import { catalogueReady, loadDetails, loadSheet, manualState, setOpenGame, setOpenList, useCatalogue } from "../catalogue/store";
+import { trophiesKey, trophiesToReview, trophiesView } from "../catalogue/trophies";
 import { CatBoxArt, hasBox } from "../catalogue/boxArt";
 import { fullDetails, gamePageView } from "../catalogue/gamePage";
 import { readRightStick, useRightStick } from "./rightStick";
@@ -42,11 +43,18 @@ import { useBattery, useBluetooth, useClock, useWifi } from "./useSystemStatus";
 const TABS: { id: TabId; label: () => string }[] = [
   { id: "recent", label: () => t("tabHome") },
   { id: "games", label: () => t("tabGames") },
+  {
+    id: "trophies",
+    label: () => {
+      const n = trophiesToReview();
+      return `${ct("trophies")}${n ? ` ● ${n}` : ""}`;
+    },
+  },
   { id: "social", label: () => ct("tabSocial") },
   // Réglages et musiques de fond.
   { id: "system", label: () => t("tabSettings") },
 ];
-type TabId = "recent" | "games" | "social" | "system";
+type TabId = "recent" | "games" | "trophies" | "social" | "system";
 
 type SteamSub = "library" | "collections";
 const STEAM_SUBS: SteamSub[] = ["library", "collections"];
@@ -120,10 +128,10 @@ export function LauncherPage() {
   const [steamSub, setSteamSubState] = useState<SteamSub>(remembered.steamSub);
   const [items, setItems] = useState(remembered.items);
   const [collectionId, setCollectionIdState] = useState(remembered.collectionId);
-  // Catalogue FarfaLauncher : consoles et amis affichés seulement quand un serveur est réglé.
+  // Catalogue FarfaLauncher : consoles, trophées et amis affichés seulement quand un serveur est réglé.
   const cat = useCatalogue();
   const catReady = catalogueReady();
-  const tabs = TABS.filter((x) => x.id !== "social" || catReady).map((x) => ({ id: x.id, label: x.label() }));
+  const tabs = TABS.filter((x) => (x.id !== "social" && x.id !== "trophies") || catReady).map((x) => ({ id: x.id, label: x.label() }));
   // Jeux hors Steam : ouverts depuis l'onglet Jeux, ou tout l'onglet sans serveur.
   const steamOpen = tabId === "games" && (!catReady || cat.openList === "steam");
   // Liste du serveur ouverte dans l'onglet affiché (Jeux et Amis ont chacun les leurs).
@@ -142,7 +150,7 @@ export function LauncherPage() {
         : null;
   const catRom = catList ? cat.openGame : farfaRom;
   const steamKey = steamSub === "collections" && collectionId ? `collection:${collectionId}` : `steam:${steamSub}`;
-  const baseKey = steamOpen ? steamKey : catList ? `catalogue:${catList}` : tabId === "system" && musicOpen ? "music" : tabId;
+  const baseKey = steamOpen ? steamKey : catList ? `catalogue:${catList}` : tabId === "trophies" ? trophiesKey() : tabId === "system" && musicOpen ? "music" : tabId;
   const tabKey = catGame ? `${baseKey}:${catRom}` : baseKey;
   // Fermeture animée de la page du jeu Farfa project (elle repart vers la droite).
   const [catClosing, setCatClosing] = useState(false);
@@ -242,6 +250,8 @@ export function LauncherPage() {
     view = catalogueView(cat);
   } else if (tabId === "social" && catReady) {
     view = socialView();
+  } else if (tabId === "trophies" && catReady) {
+    view = trophiesView();
   } else if (musicOpen) {
     view = {
       ...musicView(settings, media, nowPlaying),

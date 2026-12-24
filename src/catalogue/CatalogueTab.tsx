@@ -15,7 +15,6 @@ import { gamePageView, kindLabel } from "./gamePage";
 import { checkRa, loadRa, openRaProfile, raState } from "./store";
 import { myReportsView, myRequestsView, unreadReports } from "./community";
 import { friendsPresent, friendsView, newVersion, statsView, versionsView } from "./social";
-import { trophiesView } from "./trophies";
 import { adjustLimit, downloadsCount, downloadsView, limitLabel } from "./extras";
 import {
   CAT_KINDS,
@@ -199,7 +198,6 @@ export function catalogueView(cat: CatState): TabView {
 /** Parties de l'onglet Amis (onglets L2 / R2) ; `news` : ce qui attend d'être vu. */
 const SOCIAL: { id: string; label: CatKey; view: () => TabView; news?: () => number }[] = [
   { id: "friends", label: "friends", view: friendsView, news: friendsPresent },
-  { id: "trophies", label: "trophies", view: trophiesView },
   { id: "stats", label: "stats", view: statsView },
   { id: "my-reports", label: "pageGameReports", view: myReportsView, news: unreadReports },
   { id: "my-requests", label: "tabRequests", view: myRequestsView },
@@ -208,7 +206,7 @@ const SOCIAL: { id: string; label: CatKey; view: () => TabView; news?: () => num
 let socialAt = 0;
 export const socialKey = () => SOCIAL[socialAt].id;
 
-/** Onglet Amis : amis, trophées, statistiques, messages et versions. */
+/** Onglet Amis : amis, statistiques, messages et versions. */
 export function socialView(): TabView {
   return {
     ...SOCIAL[socialAt].view(),

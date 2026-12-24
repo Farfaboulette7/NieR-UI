@@ -27,14 +27,14 @@ const Text = ({ children }: { children: ReactNode }) => (
   </p>
 );
 /** « 12 min », « 2 h », « 3 j ». */
-export function duration(fromUnix: number): string {
+function duration(fromUnix: number): string {
   const s = Math.max(0, Math.floor(Date.now() / 1000 - fromUnix));
   if (s < 3600) return `${Math.floor(s / 60)} min`;
   if (s < 86_400) return `${Math.floor(s / 3600)} h`;
   return `${Math.floor(s / 86_400)} j`;
 }
 
-export function playtime(ms: number): string {
+function playtime(ms: number): string {
   const min = Math.round(ms / 60000);
   if (min < 60) return `${min} min`;
   const h = Math.floor(min / 60);

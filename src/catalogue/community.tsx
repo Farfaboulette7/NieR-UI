@@ -28,7 +28,7 @@ const Text = ({ children }: { children: ReactNode }) => (
 );
 const dateOf = (secs: number | null | undefined) =>
   secs ? new Date(secs * 1000).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" }) : "";
-export const isoDate = (iso: string) => {
+const isoDate = (iso: string) => {
   const d = new Date(iso);
   return isNaN(d.getTime()) ? "" : d.toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" });
 };
@@ -162,11 +162,11 @@ interface Scores {
 }
 
 /** Titre des avis écrits par le launcher. */
-export const REVIEW_TITLE = "Avis";
+const REVIEW_TITLE = "Avis";
 const COMPLETION = [0, 25, 50, 75, 100];
 
 /** Notes d'un avis, rangées dans ses étiquettes (`note:8`, `difficulte:4`, `completion:100`) ; 0 : pas de note. */
-export function scoresOf(note: Pick<RommNote, "tags">): Scores {
+function scoresOf(note: Pick<RommNote, "tags">): Scores {
   const tag = (key: string) => {
     const t = note.tags?.find((x) => x.startsWith(`${key}:`));
     const v = t ? Number(t.slice(key.length + 1)) : NaN;
@@ -175,7 +175,7 @@ export function scoresOf(note: Pick<RommNote, "tags">): Scores {
   return { rating: tag("note"), difficulty: tag("difficulte"), completion: tag("completion") };
 }
 
-export function scoreLine(s: Scores): string {
+function scoreLine(s: Scores): string {
   return [
     s.rating && ct("revRating", { n: s.rating }),
     s.difficulty && ct("revDifficulty", { n: s.difficulty }),

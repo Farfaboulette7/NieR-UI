@@ -1,4 +1,4 @@
-// Trophées (Trophies.tsx du launcher) : les défis de l'administrateur, avec la photo du moment.
+// Onglet Trophées (TrophiesTab.tsx du launcher) : les défis des joueurs, avec la photo du moment.
 // Rien à voir avec les succès RetroAchievements (page « Succès »). Demander une validation se fait
 // sans clavier : étape, puis capture. Le recadrage de la photo et la gestion se font sur PC.
 import { callable, toaster } from "@decky/api";
@@ -7,11 +7,10 @@ import type { ReactNode } from "react";
 import { NierGameDetail, NierOptionList, type NierMenuItem, type NierOption } from "../nier-ui";
 import { playSfx } from "../launcher/audio";
 import type { TabView } from "../launcher/tabView";
-import { isoDate, REVIEW_TITLE, scoreLine, scoresOf } from "./community";
 import { locale } from "../launcher/i18n";
-import { ct } from "./i18n";
-import { duration, playtime } from "./social";
-import { formatDate, imageUrl, notifyCatalogue, setOpenGame, useCatalogue, type CliResult } from "./store";
+import { ct, type CatKey } from "./i18n";
+import { promptText } from "./prompt";
+import { formatDate, imageUrl, notifyCatalogue, useCatalogue, type CatGame, type CliResult } from "./store";
 
 const call = callable<[args: (string | number)[]], CliResult<any>>("catalogue_call");
 const callText = callable<[args: (string | number)[], text: string], CliResult<any>>("catalogue_call_text");
@@ -33,6 +32,12 @@ interface Trophy {
   description: string;
   steps: { id: string; text: string }[];
   archived: boolean;
+  author?: number | null;
+  /** `player` : proposé par un joueur, « Proposé par » s'affiche. */
+  origin?: "admin" | "player";
+  /** Empreinte du texte : changé entre-temps, le serveur refuse la modification. */
+  print?: string;
+  updatedAt?: number;
 }
 
 interface Asked {
@@ -55,10 +60,37 @@ interface Obtained {
   steps: { step: string; at: number; shot: number | null }[];
 }
 
-/** Derniers avis et derniers jeux de chacun ; un joueur qui masque ses statistiques n'y a pas de jeu. */
-interface Activity {
-  reviews: { key: number; romId: number; username: string; title: string; at: string; tags: string[]; content: string }[];
-  players: { id: number; username: string; games: { romId: number; totalMs: number; last?: number }[] }[];
+/** Trophée proposé, ou modification d'un des siens (`trophy`). Une seule étape sans texte : pas d'étapes. */
+interface Draft {
+  id: string;
+  trophy: string | null;
+  rom: number | null;
+  game: string;
+  title: string;
+  description: string;
+  steps: { id?: string; text: string }[];
+}
+
+interface Proposal extends Draft {
+  rom: number;
+  status: "pending" | "refused" | "published";
+  edit: boolean;
+  message?: string;
+  by?: number;
+  decidedAt?: number;
+}
+
+/** Demande d'un joueur sur un trophée. `at` : date de l'étape déjà validée (nouvelle photo). */
+interface Review {
+  trophy: string;
+  account: number;
+  step: string;
+  key?: string;
+  shot: number | null;
+  date: number;
+  comment: string;
+  sentAt: number;
+  at: number | null;
 }
 
 interface View {
@@ -68,16 +100,23 @@ interface View {
     obtained: Obtained[];
     mine: Record<string, { steps: Record<string, StepState>; obtained: { at: number; since: number } | null }>;
     players: { id: number; username: string }[];
-    /** Absent : gestionnaire d'avant l'activité. */
-    activity?: Activity;
+    /** Absents d'un ancien gestionnaire, et des données gardées avant la 1.5.2 (voir `receive`). */
+    admin: boolean;
+    created: string[];
+    toReview: Review[];
+    reviewed: { at: number; by: number; account: number; trophy: string; action: string; message: string }[];
+    lost: { at: number; trophy: string }[];
+    proposals?: Proposal[];
   } | null;
   offline: boolean;
   waiting: { key: string; trophy: string; steps: { step: string; shot: number | null; file: string | null }[]; error: string | null }[];
+  waitingProposals: (Draft & { rom: number; error: string | null })[];
   server: string;
 }
 
 let view: View | "loading" | { error: string } | undefined;
 let readAt = 0;
+let asked = 0;
 let sending = false;
 const STALE = 2 * 60_000;
 
@@ -85,17 +124,36 @@ const viewData = () => (view && typeof view === "object" && "waiting" in view ? 
 
 function receive(r: CliResult<any>) {
   if (r.data) {
-    view = r.data as View;
+    const v = r.data as View;
+    view = { ...v, waitingProposals: v.waitingProposals ?? [], data: v.data && { ...{ admin: false, created: [], toReview: [], reviewed: [], lost: [] }, ...v.data } };
     announce(view);
-    void loadNames(view);
   } else if (!viewData()) view = { error: errorText(r) };
   notifyCatalogue();
 }
 
 async function load() {
   readAt = Date.now();
+  // Une lecture lancée avant une action n'en écrase pas le résultat.
+  const mine = ++asked;
   if (!viewData()) view = "loading";
-  receive(await call(["trophees"]));
+  const r = await call(["trophees"]);
+  if (mine === asked) receive(r);
+}
+
+/** Lance une commande qui renvoie les trophées à jour ; un refus relit ce qui est montré. */
+async function run(title: string, args: (string | number)[], body?: unknown): Promise<CliResult<any>> {
+  sending = true;
+  asked++;
+  notifyCatalogue();
+  const r = await (body === undefined ? call(args) : callText(args, JSON.stringify(body)));
+  sending = false;
+  readAt = Date.now();
+  receive(r);
+  if (r.error) {
+    toaster.toast({ title, body: ct("error", { error: errorText(r) }) });
+    void load();
+  }
+  return r;
 }
 
 /** Lit les trophées s'ils sont absents ou anciens. */
@@ -109,87 +167,49 @@ function fresh(): View | null {
 
 const SEEN_KEY = "nierdeck-trophies-seen";
 
-/** Notification pour chaque décision reçue depuis la dernière fois (par compte). */
+/** Notification pour ce qui est arrivé depuis la dernière fois (par compte). */
 function announce(v: View) {
   if (!v.data) return;
-  const key = `${SEEN_KEY}|${v.server}|${v.data.me}`;
+  const { mine, trophies, lost, proposals = [], me } = v.data;
+  const key = `${SEEN_KEY}|${v.server}|${me}`;
   const stored = localStorage.getItem(key);
   const at = (s: StepState) => Math.max(s.valid?.decidedAt ?? 0, s.refused?.decidedAt ?? 0);
-  const last = Math.max(0, ...Object.values(v.data.mine).flatMap((p) => Object.values(p.steps).map(at)));
+  const steps = Object.values(mine).flatMap((p) => Object.values(p.steps).map(at));
+  const last = Math.max(0, ...steps, ...proposals.map((p) => p.decidedAt ?? 0), ...lost.map((l) => l.at), ...reviewsOf(v).map((r) => r.sentAt));
   localStorage.setItem(key, String(Math.max(last, Number(stored ?? 0))));
-  // Première fois sur ce Deck : les décisions passées ne sont pas des nouvelles.
+  // Première fois sur ce Deck : ce qui est déjà arrivé n'est pas une nouvelle.
   if (stored === null) return;
   const seen = Number(stored);
-  for (const t of v.data.trophies) {
-    const p = v.data.mine[t.id];
+  const tell = (title: string, body: string) => toaster.toast({ title, body });
+  const reviews = reviewsOf(v).filter((r) => r.sentAt > seen);
+  if (reviews.length > 1) tell(ct("trophies"), ct("trNewReviews", { n: reviews.length }));
+  else for (const r of reviews) tell(trophyOf(v, r.trophy)?.title ?? "", ct("trNewReview", { name: nameOf(v, r.account) }));
+  for (const t of trophies) {
+    const p = mine[t.id];
     const news = Object.values(p?.steps ?? {}).filter((s) => at(s) > seen);
-    if (!news.length) continue;
-    const body = p.obtained && p.obtained.since > seen ? ct("trWon") : news.some((s) => s.refused) ? ct("trRefusedToast") : ct("trStepValid");
-    toaster.toast({ title: t.title, body });
+    if (news.length) tell(t.title, p.obtained && p.obtained.since > seen ? ct("trWon") : news.some((s) => s.refused) ? ct("trRefusedToast") : ct("trStepValid"));
+    if (lost.some((l) => l.trophy === t.id && l.at > seen)) tell(t.title, ct("trLost"));
   }
-}
-
-// ───────────── Activité des joueurs ─────────────
-
-/** Noms des jeux de l'activité (le gestionnaire ne donne que leur numéro), gardés pour le hors ligne. */
-let names: Record<string, string> = {};
-
-async function loadNames(v: View) {
-  const key = `nierdeck-game-names|${v.server}`;
-  names = JSON.parse(localStorage.getItem(key) ?? "{}");
-  const a = v.data?.activity;
-  const missing = [...new Set([...(a?.reviews ?? []), ...(a?.players ?? []).flatMap((p) => p.games)].map((x) => x.romId))].filter((id) => !names[id]);
-  if (!missing.length || v.offline) return;
-  const r = await call(["noms", ...missing]);
-  if (!r.data) return;
-  names = { ...names, ...r.data };
-  localStorage.setItem(key, JSON.stringify(names));
-  notifyCatalogue();
-}
-
-const ACTIVITY = ["acReviews", "acGames"] as const;
-type ActivityItem = (typeof ACTIVITY)[number];
-
-// Jeu sans nom (retiré de RomM, ou pas encore lu) : pas de ligne.
-const reviewsOf = (v: View) => (v.data?.activity?.reviews ?? []).filter((r) => names[r.romId]);
-const playersOf = (v: View) => (v.data?.activity?.players ?? []).map((p) => ({ ...p, games: p.games.filter((g) => names[g.romId]) })).filter((p) => p.games.length);
-
-/** Lignes d'une entrée : identifiant → jeu à ouvrir. */
-function activityRows(v: View | null, id?: string): Map<string, number> {
-  if (v && id === "acReviews") return new Map(reviewsOf(v).map((r) => [`r:${r.key}`, r.romId]));
-  if (v && id === "acGames") return new Map(playersOf(v).flatMap((p) => p.games.map((g) => [`g:${p.id}:${g.romId}`, g.romId] as const)));
-  return new Map();
-}
-
-function activityDetail(v: View, id: ActivityItem, row?: string): ReactNode {
-  if (id === "acGames") {
-    return playersOf(v).map((p) => (
-      <div key={p.id} style={{ marginBottom: 14 }}>
-        <div className="nier-ach-progress-label">{p.username}</div>
-        <NierOptionList
-          options={p.games.map((g) => ({ id: `g:${p.id}:${g.romId}`, label: names[g.romId], badge: [playtime(g.totalMs), g.last ? ct("stLast", { d: duration(g.last) }) : ""].filter(Boolean).join(", ") }))}
-          selectedId={row}
-        />
-      </div>
-    ));
+  for (const p of proposals) {
+    if (p.status === "pending" || (p.decidedAt ?? 0) <= seen || p.by === me) continue;
+    tell(p.title, p.status === "refused" ? ct("trPropRefused") : ct(p.edit ? "trEditDone" : "trPublished"));
   }
-  const list = reviewsOf(v);
-  const r = list.find((x) => `r:${x.key}` === row) ?? list[0];
-  return (
-    <div>
-      <NierOptionList options={list.map((x) => ({ id: `r:${x.key}`, label: names[x.romId], badge: x.username }))} selectedId={row} />
-      {/* Texte d'un joueur : jamais lu comme du HTML. */}
-      <p className="nier-game-description" style={{ margin: "6px 0 12px", whiteSpace: "pre-line" }}>
-        {[`${r.username}, ${isoDate(r.at)}`, r.title === REVIEW_TITLE ? "" : r.title, scoreLine(scoresOf(r)), r.content].filter(Boolean).join("\n")}
-      </p>
-    </div>
-  );
 }
 
 // ───────────── État d'un trophée ─────────────
 
 const shotUrl = (v: View, shot: number | null | undefined) => (shot ? `${v.server}/api/screenshots/${shot}/content` : null);
 const nameOf = (v: View, id: number) => (id === v.data?.me ? ct("youName") : (v.data?.players.find((p) => p.id === id)?.username ?? ct("aPlayer")));
+const trophyOf = (v: View, id: string) => v.data?.trophies.find((t) => t.id === id);
+/** Nom d'une étape ; vide pour un trophée d'une seule étape. */
+const stepName = (t: Trophy, step: string) => (t.steps.length > 1 ? (t.steps.find((s) => s.id === step)?.text ?? ct("trGone")) : "");
+/** Demandes qui attendent la réponse de ce compte sur ses créations. */
+const reviewsOf = (v: View) => (v.data?.toReview ?? []).filter((r) => v.data!.created.includes(r.trophy) && trophyOf(v, r.trophy));
+/** Les mêmes, pour la pastille de l'onglet ; les relit de temps en temps, même onglet fermé. */
+export function trophiesToReview(): number {
+  const v = fresh();
+  return v ? reviewsOf(v).length : 0;
+}
 const day = (secs: number) => new Date(secs * 1000).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" });
 
 interface MyStep extends StepState {
@@ -219,7 +239,10 @@ function badgeOf(v: View, t: Trophy): string | undefined {
   return done ? `${done}/${steps.length}` : undefined;
 }
 
-/** Lignes d'un trophée : demander, mes étapes, puis ceux qui l'ont. */
+/** Son auteur (un joueur) peut en proposer une modification ; un administrateur le fait sur PC. */
+const editable = (v: View, t: Trophy) => !!v.data?.proposals && !v.data.admin && !t.archived && v.data.created.includes(t.id);
+
+/** Lignes d'un trophée : demander, mes étapes, ceux qui l'ont, puis le modifier. */
 function rowsOf(v: View, t: Trophy): NierOption[] {
   const rows: NierOption[] = [];
   const obtained = !!v.data?.mine[t.id]?.obtained;
@@ -232,18 +255,27 @@ function rowsOf(v: View, t: Trophy): NierOption[] {
     if (t.steps.length > 1 || badge) rows.push({ id: `step:${s.id}`, label: s.text || ct("youName"), badge, active: !!m.valid });
   }
   for (const o of v.data?.obtained ?? []) if (o.trophy === t.id && o.account !== v.data?.me) rows.push({ id: `by:${o.account}`, label: nameOf(v, o.account), badge: day(o.at) });
+  if (editable(v, t)) rows.push({ id: "edit", label: ct("trEdit"), badge: myProposals(v).some((p) => p.trophy === t.id) ? ct("trPending") : undefined });
   return rows;
 }
 
 /** Photo du cadre d'un joueur : la sienne, sinon celle de la dernière étape. */
 const framed = (o: Obtained | undefined) => (o?.steps.find((s) => s.step === o.display?.step && s.shot) ?? [...(o?.steps ?? [])].reverse().find((s) => s.shot))?.shot;
 
-function trophyDetail(v: View, t: Trophy, row?: string): ReactNode {
-  const owner = row?.startsWith("by:") ? Number(row.slice(3)) : v.data?.me;
-  const m = row?.startsWith("step:") ? myStep(v, t, row.slice(5)) : undefined;
+/** Texte d'un joueur : jamais lu comme du HTML. */
+const Text = ({ lines }: { lines: (string | undefined)[] }) => (
+  <p className="nier-game-description" style={{ margin: "6px 0 12px", whiteSpace: "pre-line" }}>
+    {lines.filter(Boolean).join("\n\n")}
+  </p>
+);
+
+/** `shown` : ligne dont la photo s'affiche tant que la liste n'a pas la main. */
+function trophyDetail(v: View, t: Trophy, row?: string, shown = row): ReactNode {
+  const owner = shown?.startsWith("by:") ? Number(shown.slice(3)) : v.data?.me;
+  const m = shown?.startsWith("step:") ? myStep(v, t, shown.slice(5)) : undefined;
   const won = v.data?.obtained.find((o) => o.trophy === t.id && o.account === owner);
-  const shown = m?.pending ?? m?.refused ?? m?.valid;
-  const url = m?.pending && m.file ? `capture:${m.file}` : shotUrl(v, shown ? shown.shot : framed(won));
+  const asked = m?.pending ?? m?.refused ?? m?.valid;
+  const url = m?.pending && m.file ? `capture:${m.file}` : shotUrl(v, asked ? asked.shot : framed(won));
   const image = imageUrl(url);
   const error = v.waiting.find((w) => w.trophy === t.id && w.error)?.error;
   const answer = m?.refused?.message || m?.valid?.message;
@@ -256,12 +288,9 @@ function trophyDetail(v: View, t: Trophy, row?: string): ReactNode {
         imageAlt={t.title}
         compact
         actions={<NierOptionList options={rowsOf(v, t)} selectedId={row} />}
-        fields={[{ label: ct("trGame"), value: t.game || "—" }]}
+        fields={[{ label: ct("trGame"), value: t.game || "—" }, ...(t.origin === "player" && t.author ? [{ label: ct("trBy"), value: nameOf(v, t.author) }] : [])]}
       />
-      {/* Texte de l'administrateur : jamais lu comme du HTML. */}
-      <p className="nier-game-description" style={{ margin: "6px 0 12px", whiteSpace: "pre-line" }}>
-        {text.filter(Boolean).join("\n\n")}
-      </p>
+      <Text lines={text} />
     </div>
   );
 }
@@ -269,7 +298,7 @@ function trophyDetail(v: View, t: Trophy, row?: string): ReactNode {
 // ───────────── Demande ─────────────
 
 /** Fenêtre de choix à la manette ; `null` : annulé. Un seul choix possible : pas de question. */
-function pick<T>(title: string, options: { label: string; value: T; url?: string }[], ask = options.length > 1): Promise<T | null> {
+function pick<T>(title: string, options: { label: string; value: T; url?: string; big?: boolean }[], ask = options.length > 1): Promise<T | null> {
   if (!ask) return Promise.resolve(options[0]?.value ?? null);
   return new Promise((resolve) => {
     let done = false;
@@ -290,7 +319,7 @@ function pick<T>(title: string, options: { label: string; value: T; url?: string
                   closeModal?.();
                 }}
               >
-                {o.url && <Picture url={o.url} />}
+                {o.url && <Picture url={o.url} height={o.big ? 380 : 130} />}
                 {o.label}
               </DialogButton>
             ))}
@@ -303,24 +332,20 @@ function pick<T>(title: string, options: { label: string; value: T; url?: string
 }
 
 /** Miniature d'une capture dans la fenêtre de choix (hors de l'arbre de NieRDeck). */
-function Picture({ url }: { url: string }) {
+function Picture({ url, height }: { url: string; height: number }) {
   useCatalogue();
   const src = imageUrl(url);
-  return src ? <img src={src} alt="" style={{ display: "block", maxHeight: 130, margin: "0 auto 6px" }} /> : null;
+  return src ? <img src={src} alt="" style={{ display: "block", maxWidth: "100%", maxHeight: height, margin: "0 auto 6px" }} /> : null;
 }
 
+/** Dit si c'est parti, gardé pour plus tard (`kept`) ou refusé. */
+const told = (title: string, kept?: { error: string | null }) => toaster.toast({ title, body: kept?.error ? ct("error", { error: kept.error }) : ct(kept ? "trKept" : "trSent") });
+
 async function send(t: Trophy, step: string, shot: Shot) {
-  sending = true;
-  notifyCatalogue();
   const date = Math.floor(new Date(shot.date).getTime() / 1000);
   const steps = [{ step, shot: shot.id, file: shot.id ? null : shot.file, date, comment: "" }];
-  const r = await callText(["trophee-demander"], JSON.stringify({ trophy: t.id, steps }));
-  sending = false;
-  readAt = Date.now();
-  receive(r);
-  const kept = viewData()?.waiting.find((w) => w.trophy === t.id);
-  const error = r.error ? errorText(r) : kept?.error;
-  toaster.toast({ title: t.title, body: error ? ct("error", { error }) : ct(kept ? "trKept" : "trSent") });
+  const r = await run(t.title, ["trophee-demander"], { trophy: t.id, steps });
+  if (!r.error) told(t.title, viewData()?.waiting.find((w) => w.trophy === t.id));
 }
 
 /** Étape, puis capture du joueur. */
@@ -353,6 +378,219 @@ export async function propose(romId: number, shot: Shot) {
   if (step) await send(t, step, shot);
 }
 
+// ───────────── Proposer un trophée ─────────────
+
+type MyProposal = Draft & { status: "pending" | "refused"; message?: string; by?: number; sent: boolean; local?: { error: string | null } };
+
+/** Propositions du joueur en attente ou refusées. `sent` : une version est déjà sur le serveur. */
+function myProposals(v: View): MyProposal[] {
+  const sent = (v.data?.proposals ?? []).filter((p) => p.status !== "published") as (Proposal & { status: "pending" | "refused" })[];
+  const local = v.waitingProposals.map((p) => ({ ...p, status: "pending" as const, sent: sent.some((s) => s.id === p.id), local: { error: p.error } }));
+  return [...local, ...sent.filter((s) => !local.some((l) => l.id === s.id)).map((s) => ({ ...s, sent: true }))];
+}
+
+/** Un joueur propose, un administrateur publie directement. */
+const canPropose = (v: View) => v.data?.admin || !!v.data?.proposals;
+const newLabel = (v: View) => ct(v.data?.admin ? "trCreate" : "trSuggest");
+
+/** Jeu cherché sur le serveur ; injoignable : parmi les jeux installés. */
+async function pickGame(): Promise<{ rom: number; game: string } | null> {
+  const term = await promptText(ct("trGame"), ct("searchLabel"));
+  if (!term) return null;
+  let r = await call(["recherche", term]);
+  let games: CatGame[] = r.data?.games ?? [];
+  if (r.error) {
+    r = await call(["installes", "--resumes"]);
+    games = ((r.data?.games ?? []) as CatGame[]).filter((g) => g.name.toLowerCase().includes(term.toLowerCase()));
+  }
+  if (!games.length) toaster.toast({ title: ct("trGame"), body: r.error ? ct("error", { error: errorText(r) }) : ct("empty") });
+  const found = games.length ? await pick(ct("trWhichGame"), games.slice(0, 20).map((g) => ({ label: `${g.name} (${g.console})`, value: g })), true) : null;
+  return found && { rom: found.id, game: found.name };
+}
+
+const NEW: Draft = { id: "", trophy: null, rom: null, game: "", title: "", description: "", steps: [{ text: "" }] };
+/** Nouveau trophée pas fini : repris à la prochaine ouverture (écrire à la manette est long). */
+let unfinished = NEW;
+
+const isDraft = (d: Draft) => !d.id && !d.trophy;
+
+async function write(start: Draft) {
+  let d = start;
+  while (true) {
+    const v = viewData();
+    if (!v || sending) return;
+    if (isDraft(d)) unfinished = d;
+    const direct = isDraft(d) && !!v.data?.admin;
+    const stepped = d.steps.length > 1 || !!d.steps[0].text;
+    const short = (text: string) => (text.length > 60 ? `${text.slice(0, 60)}…` : text || "—");
+    // Le jeu et le titre d'abord ; le reste se remplit dans l'ordre qu'on veut.
+    const what =
+      d.rom === null
+        ? "game"
+        : !d.title
+          ? "title"
+          : await pick<string>(
+              direct ? ct("trCreate") : d.trophy ? ct("trEdit") : ct("trSuggest"),
+              [
+                // Trophée publié : son jeu ne change plus.
+                ...(d.trophy ? [] : [{ label: `${ct("trGame")} : ${d.game}`, value: "game" }]),
+                { label: `${ct("trTitle")} : ${d.title}`, value: "title" },
+                { label: `${ct("trDescription")} : ${short(d.description)}`, value: "description" },
+                ...(stepped ? d.steps.map((s, i) => ({ label: ct("trStepN", { n: i + 1, text: short(s.text) }), value: `step:${i}` })) : []),
+                ...(d.steps.length < 30 ? [{ label: ct(stepped ? "trAddStep" : "trSplit"), value: "add" }] : []),
+                { label: ct(direct ? "trPublish" : "trSend"), value: "send" },
+              ],
+              true,
+            );
+    if (!what) return;
+    if (what === "send") {
+      if (stepped && d.steps.some((s) => !s.text)) {
+        toaster.toast({ title: d.title, body: ct("trStepEmpty") });
+        continue;
+      }
+      const { rom, game, title, description, steps } = d;
+      const r = direct
+        ? await run(title, ["trophee-creer"], { rom, game, title, description, steps })
+        : await run(title, ["trophee-proposer"], { id: d.id, trophy: d.trophy, seen: (d.trophy && trophyOf(v, d.trophy)?.print) || null, rom, game, title, description, steps });
+      if (r.error) return;
+      if (isDraft(d)) unfinished = NEW;
+      return direct ? void toaster.toast({ title, body: ct("trPublished") }) : told(title, viewData()?.waitingProposals.find((p) => (d.id ? p.id === d.id : p.title === title)));
+    }
+    if (what === "game") {
+      const g = await pickGame();
+      if (g) d = { ...d, ...g };
+      else if (d.rom === null) return;
+    } else if (what === "title") {
+      const title = await promptText(ct("trTitle"), ct("trTitleHelp"), d.title, false, { max: 100 });
+      if (title) d = { ...d, title };
+      else if (!d.title) return;
+    } else if (what === "description") {
+      const description = await promptText(ct("trDescription"), ct("trDescriptionHelp"), d.description, false, { max: 1000, empty: true });
+      if (description !== null) d = { ...d, description };
+    } else {
+      const kept = stepped ? d.steps : [];
+      const i = what === "add" ? kept.length : Number(what.slice(5));
+      const text = await promptText(ct("trStep"), ct("trStepHelp"), kept[i]?.text, false, { max: 200, empty: true });
+      if (text === null) continue;
+      // Le trophée d'une seule étape garde la sienne : la première écrite la remplit.
+      const steps = text ? [...kept.slice(0, i), { ...d.steps[i], text }, ...kept.slice(i + 1)] : kept.filter((_, n) => n !== i);
+      d = { ...d, steps: steps.length ? steps : [{ ...d.steps[0], text: "" }] };
+    }
+  }
+}
+
+// ───────────── À valider ─────────────
+
+/** Message écrit pour une demande, gardé jusqu'à la réponse. */
+const messages: Record<string, string> = {};
+const reviewId = (r: Review) => `r:${r.account}:${r.step}:${r.trophy}`;
+
+const reviewRows = (r: Review): NierOption[] =>
+  sending
+    ? [{ id: "wait", label: ct("sending") }]
+    : [
+        { id: "accept", label: ct("trAccept") },
+        { id: "refuse", label: ct("trRefuse") },
+        { id: "message", label: ct("trMessage"), badge: messages[r.key ?? ""] ? "✓" : undefined },
+        { id: "photo", label: ct("trBig") },
+      ];
+
+function reviewDetail(v: View, r: Review, row?: string): ReactNode {
+  const t = trophyOf(v, r.trophy)!;
+  const step = stepName(t, r.step);
+  const message = messages[r.key ?? ""];
+  return (
+    <div>
+      <NierGameDetail
+        image={imageUrl(shotUrl(v, r.shot))}
+        imageAlt={t.title}
+        compact
+        actions={
+          <>
+            {/* Avant les boutons : ce que dit le joueur se lit avant de répondre. */}
+            <Text
+              lines={[
+                [ct("trWonOn", { name: nameOf(v, r.account), date: day(r.at ?? r.date) }), t.game, step].filter(Boolean).join(". "),
+                r.comment && ct("trComment", { text: r.comment }),
+                r.at !== null ? ct("trPhotoOnly") : "",
+                (t.updatedAt ?? 0) > r.sentAt ? ct("trChanged") : "",
+                v.offline ? ct("trNeedServer") : "",
+              ]}
+            />
+            <NierOptionList options={reviewRows(r)} selectedId={row} />
+          </>
+        }
+      />
+      <Text lines={[message && ct("trAnswer", { text: message }), t.description]} />
+    </div>
+  );
+}
+
+async function activateReview(r: Review, row: string) {
+  const v = viewData();
+  const t = v && trophyOf(v, r.trophy);
+  if (!v || !t || sending) return playSfx("unfocus");
+  const key = r.key ?? "";
+  if (row === "photo") {
+    playSfx("confirm");
+    return void pick(t.title, [{ label: ct("manualClose"), value: true, url: shotUrl(v, r.shot) ?? undefined, big: true }], true);
+  }
+  if (row === "message") {
+    playSfx("confirm");
+    const text = await promptText(ct("trMessage"), ct("trMessageHelp"), messages[key], false, { max: 500, empty: true });
+    if (text !== null) messages[key] = text;
+    return notifyCatalogue();
+  }
+  // Hors ligne aux dernières nouvelles : on essaie quand même, le serveur est peut-être revenu.
+  playSfx("confirm");
+  const accept = row === "accept";
+  const body = { account: r.account, step: r.step, key, shot: r.shot, accept, message: messages[key] ?? "", date: r.at ?? r.date };
+  const done = await run(t.title, ["trophee-decider", t.id, v.data?.admin ? "admin" : "auteur"], body);
+  if (!done.error) toaster.toast({ title: t.title, body: ct(accept ? "trAccepted" : "trDeclined", { name: nameOf(v, r.account) }) });
+}
+
+// ───────────── Mes propositions ─────────────
+
+const proposalBadge = (p: MyProposal) => ct(p.local?.error ? "trNotSent" : p.status === "refused" ? "trRefused" : "trPending");
+const proposalRows = (p: MyProposal): NierOption[] =>
+  sending
+    ? [{ id: "wait", label: ct("sending") }]
+    : [
+        { id: "write", label: ct(p.status === "refused" || p.local?.error ? "trFix" : "trEdit") },
+        { id: "withdraw", label: ct("trWithdraw") },
+      ];
+
+function proposalDetail(v: View, p: MyProposal, row?: string): ReactNode {
+  return (
+    <div>
+      <NierGameDetail
+        art={false}
+        actions={<NierOptionList options={proposalRows(p)} selectedId={row} />}
+        fields={[
+          { label: ct("trGame"), value: p.game || "—" },
+          { label: ct("trState"), value: p.trophy && p.status === "pending" && !p.local?.error ? ct("trEditPending") : proposalBadge(p) },
+        ]}
+      />
+      <Text
+        lines={[
+          p.local?.error ?? (p.local ? ct("trKept") : ""),
+          p.status === "refused" && p.message ? ct("trAnswerBy", { name: nameOf(v, p.by ?? 0), text: p.message }) : "",
+          p.description,
+          p.steps.length > 1 ? p.steps.map((s, i) => `${i + 1}. ${s.text}`).join("\n") : "",
+          p.sent && v.offline ? ct("trNeedServer") : "",
+        ]}
+      />
+    </div>
+  );
+}
+
+function activateProposal(p: MyProposal, row: string) {
+  if (sending) return playSfx("unfocus");
+  playSfx("confirm");
+  if (row === "write") void write(p);
+  else void run(p.title, ["trophee-retirer", p.id, p.sent ? "oui" : "non"]);
+}
+
 // ───────────── Listes ─────────────
 
 const find = (v: View | null, id?: string) => v?.data?.trophies.find((t) => `t:${t.id}` === id);
@@ -368,49 +606,173 @@ function activate(t: Trophy, row: string) {
     playSfx("confirm");
     return void call(["trophee-oublier", row.slice(7)]).then(load);
   }
+  if (row === "edit") {
+    playSfx("confirm");
+    // Une seule modification en attente par trophée : on reprend celle qui existe.
+    return void write(myProposals(v).find((p) => p.trophy === t.id) ?? { ...t, id: "", trophy: t.id });
+  }
   playSfx("unfocus");
 }
 
-function message(): string {
+function message(none: CatKey = "trNone"): string {
   if (view === undefined || view === "loading") return ct("loading");
   if ("error" in view) return ct("error", { error: view.error });
-  return ct(view.data ? "trNone" : "trUnavailable");
+  return ct(view.data ? none : "trUnavailable");
 }
 
+const SUBS = ["trAll", "trOthers", "trMine", "trCreations", "trHelp"] as const satisfies readonly CatKey[];
+const HELP = ["trHelpShort", "trHelpShot", "trHelpWin", "trHelpCreate", "trHelpReview", "trHelpMore"] as const satisfies readonly CatKey[];
+let subAt = 0;
+/** Chaque sous-onglet garde sa sélection. */
+export const trophiesKey = () => `trophies:${SUBS[subAt]}`;
+
+/** Une entrée de la liste : ce qu'elle montre, et ce que ses lignes font. */
+interface Entry {
+  item: NierMenuItem;
+  title: string;
+  content: (row?: string) => ReactNode;
+  rows?: string[];
+  activate?: (row: string) => void;
+}
+
+function trophyEntry(v: View, t: Trophy, item: Partial<NierMenuItem> = {}, shown?: string): Entry {
+  return {
+    item: { id: `t:${t.id}`, label: t.title, badge: badgeOf(v, t), ...item },
+    title: t.title,
+    content: (row) => trophyDetail(v, t, row, row ?? shown),
+    rows: rowsOf(v, t).map((r) => r.id),
+    activate: (row) => activate(t, row),
+  };
+}
+
+function newEntry(v: View): Entry[] {
+  if (!canPropose(v)) return []; // gestionnaire trop ancien
+  const label = newLabel(v);
+  const rows = [{ id: "write", label: unfinished.title ? ct("trResume", { title: unfinished.title }) : label }];
+  return [
+    {
+      item: { id: "new", label: `+ ${label}` },
+      title: label,
+      content: (row) => (
+        <div>
+          <NierGameDetail art={false} actions={<NierOptionList options={rows} selectedId={row} />} />
+          <Text lines={[ct(v.data?.admin ? "trCreateDesc" : "trSuggestDesc")]} />
+        </div>
+      ),
+      rows: ["write"],
+      activate: () => {
+        playSfx("confirm");
+        void write(unfinished);
+      },
+    },
+  ];
+}
+
+function entriesOf(v: View): Entry[] {
+  const data = v.data!;
+  switch (SUBS[subAt]) {
+    case "trAll": {
+      // Par jeu, dans l'ordre des trophées choisi par l'administrateur.
+      // Archivé : seulement chez ceux qui l'ont ou l'avaient commencé.
+      const shown = data.trophies.filter((t) => !t.archived || data.mine[t.id]);
+      const list = [...new Set(shown.map((t) => t.rom))].flatMap((rom) => shown.filter((t) => t.rom === rom));
+      return [...list.map((t) => trophyEntry(v, t, { muted: !data.mine[t.id]?.obtained })), ...newEntry(v)];
+    }
+    case "trOthers":
+      return data.obtained.flatMap((o) => {
+        const t = trophyOf(v, o.trophy);
+        return t && o.account !== data.me ? [trophyEntry(v, t, { id: `o:${o.account}:${t.id}`, badge: nameOf(v, o.account) }, `by:${o.account}`)] : [];
+      });
+    case "trMine": {
+      const won = data.trophies.filter((t) => data.mine[t.id]?.obtained).sort((a, b) => data.mine[b.id].obtained!.at - data.mine[a.id].obtained!.at);
+      const asked = data.trophies.flatMap((t) =>
+        t.steps.flatMap((s) => {
+          const m = myStep(v, t, s.id);
+          if (!m.pending && !m.refused) return [];
+          const name = stepName(t, s.id);
+          return [trophyEntry(v, t, { id: `q:${t.id}:${s.id}`, label: name ? `${t.title} : ${name}` : t.title, badge: ct(m.error ? "trNotSent" : m.pending ? "trPending" : "trRefused") }, `step:${s.id}`)];
+        }),
+      );
+      return [...asked, ...won.map((t) => trophyEntry(v, t))];
+    }
+    case "trCreations": {
+      const created = data.trophies.filter((t) => data.created.includes(t.id));
+      const reviews = reviewsOf(v).map((r): Entry => {
+        const t = trophyOf(v, r.trophy)!;
+        return {
+          item: { id: reviewId(r), label: `● ${t.title}`, badge: nameOf(v, r.account) },
+          title: t.title,
+          content: (row) => reviewDetail(v, r, row),
+          rows: reviewRows(r).map((x) => x.id),
+          activate: (row) => void activateReview(r, row),
+        };
+      });
+      const proposals = myProposals(v).map(
+        (p): Entry => ({
+          item: { id: `p:${p.id}`, label: p.title, badge: proposalBadge(p) },
+          title: p.title,
+          content: (row) => proposalDetail(v, p, row),
+          rows: proposalRows(p).map((x) => x.id),
+          activate: (row) => activateProposal(p, row),
+        }),
+      );
+      const answers: Entry[] = data.reviewed.length
+        ? [
+            {
+              item: { id: "answers", label: ct("trAnswers"), muted: true },
+              title: ct("trAnswers"),
+              content: () => (
+                <Text
+                  lines={data.reviewed.slice(0, 8).map((d) => `${day(d.at)} : ${trophyOf(v, d.trophy)?.title ?? ""}, ${nameOf(v, d.account)}. ${d.action} (${nameOf(v, d.by)})${d.message ? `\n« ${d.message} »` : ""}`)}
+                />
+              ),
+            },
+          ]
+        : [];
+      return [
+        ...reviews,
+        ...newEntry(v),
+        ...proposals,
+        ...created.filter((t) => !t.archived).map((t) => trophyEntry(v, t, { badge: undefined })),
+        ...created.filter((t) => t.archived).map((t) => trophyEntry(v, t, { badge: ct("trArchived"), muted: true })),
+        ...answers,
+      ];
+    }
+    case "trHelp":
+      return [];
+  }
+}
+
+const helpEntries = (): Entry[] => HELP.map((k) => ({ item: { id: k, label: ct(k) }, title: ct(k), content: () => <Text lines={[ct(`${k}Text`)]} /> }));
+
+/** Onglet Trophées : cinq parties (L2 / R2), comme sur le launcher. */
 export function trophiesView(): TabView {
   const v = fresh();
-  // Par jeu, dans l'ordre des trophées choisi par l'administrateur.
-  // Archivé : seulement chez ceux qui l'ont ou l'avaient commencé.
-  const shown = v?.data?.trophies.filter((t) => !t.archived || v.data!.mine[t.id]) ?? [];
-  const list = [...new Set(shown.map((t) => t.rom))].flatMap((rom) => shown.filter((t) => t.rom === rom));
+  const list = SUBS[subAt] === "trHelp" ? helpEntries() : v?.data ? entriesOf(v) : [];
+  const at = (id?: string) => list.find((e) => e.item.id === id);
+  const n = v ? reviewsOf(v).length : 0;
+  const none: CatKey = SUBS[subAt] === "trOthers" ? "trNoOthers" : SUBS[subAt] === "trMine" ? "trNoMine" : "trNone";
   return {
     menuTitle: "",
-    items: [
-      ...list.map((t): NierMenuItem => ({ id: `t:${t.id}`, label: t.title, badge: badgeOf(v!, t), muted: !v!.data!.mine[t.id]?.obtained })),
-      ...ACTIVITY.filter((id) => activityRows(v, id).size).map((id): NierMenuItem => ({ id, label: ct(id) })),
-    ],
+    sub: {
+      labels: SUBS.map((k) => (k === "trCreations" && n ? `${ct(k)} ● ${n}` : ct(k))),
+      active: subAt,
+      step: (delta) => {
+        subAt = (subAt + delta + SUBS.length) % SUBS.length;
+        notifyCatalogue();
+      },
+    },
+    items: list.map((e) => e.item),
     detail: (id, row) => {
-      if (v && activityRows(v, id).size) return { title: ct(id as ActivityItem), content: activityDetail(v, id as ActivityItem, row) };
-      const t = find(v, id);
-      return t && v ? { title: t.title, content: trophyDetail(v, t, row) } : { title: ct("trophies"), content: <NierGameDetail art={false} description={message()} /> };
+      const e = at(id);
+      return e ? { title: e.title, content: e.content(row) } : { title: ct("trophies"), content: <NierGameDetail art={false} description={message(none)} /> };
     },
     activate: () => undefined,
     panel: (id) => {
-      const games = activityRows(v, id);
-      if (games.size) {
-        return {
-          rows: [...games.keys()],
-          activate: (row) => {
-            playSfx("confirm");
-            setOpenGame(games.get(row) ?? null);
-          },
-        };
-      }
-      const t = find(v, id);
-      const rows = t && v ? rowsOf(v, t).map((r) => r.id) : [];
-      return t && rows.length ? { rows, activate: (row) => activate(t, row) } : undefined;
+      const e = at(id);
+      return e?.rows?.length && e.activate ? { rows: e.rows, activate: e.activate } : undefined;
     },
-    hint: (id) => (find(v, id) ? ct("openGame") : activityRows(v, id).size ? ct("achBrowse") : undefined),
+    hint: (id) => (at(id)?.rows?.length ? ct("openGame") : undefined),
   };
 }
 
