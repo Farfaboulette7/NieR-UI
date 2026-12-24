@@ -61,10 +61,10 @@ depuis le bouton du panneau d'accès rapide.
 - `src/launcher/` : données Steam, manette, audio, thème Steam, réglages, traductions (`i18n.ts`).
 - `src/catalogue/` + `catalogue.py` : onglet Catalogue, qui appelle le moteur installé dans
   `~/homebrew/data/NieRDeck/bin/`.
-- `src/catalogue/trophies.tsx` : trophées (défis de Farfa), par les commandes `trophees`, `trophee-demander`
-  (JSON sur l'entrée standard) et `trophee-oublier` du moteur ; demande un moteur 1.5.0 ou plus. Pas de
-  recadrage, de commentaire ni de gestion sur le Deck. En bas de la liste, « Derniers avis » et « Derniers
-  jeux » (noms des jeux par la commande `noms`). Fonctionnement : `docs/trophees.md` de FarfaLauncher.
+- `src/catalogue/trophies.tsx` : onglet Trophées, cinq parties (`SUBS`) : liste, demande avec capture,
+  proposition (`promptText`, trophée pas fini repris), validation, archivage, aide courte. Commandes
+  `trophees` et `trophee-…` du moteur : **moteur 1.5.2 ou plus**, donc publier le launcher avant. Pas de
+  recadrage ni d'écran Admin sur le Deck. Fonctionnement : `docs/trophees.md` de FarfaLauncher.
 - `src/index.tsx` : point d'entrée (remplacement de l'accueil et de la page de jeu).
 
 ## Sur le Deck
