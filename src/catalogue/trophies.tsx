@@ -267,7 +267,7 @@ function rowsOf(v: View, t: Trophy): NierOption[] {
 
 /** Qui a répondu, et son message. */
 const answered = (v: View, a: { by?: number; message?: string }, accepted: boolean) =>
-  [a.by ? ct(accepted ? "trValidBy" : "trRefusedBy", { name: nameOf(v, a.by) }) : "", a.message ? ct("trAnswer", { text: a.message }) : ""].filter(Boolean).join("\n");
+  [a.by ? ct(accepted ? "trValidBy" : "trRefusedBy", { name: a.by === v.data?.me ? ct("youName").toLowerCase() : nameOf(v, a.by) }) : "", a.message ? ct("trAnswer", { text: a.message }) : ""].filter(Boolean).join("\n");
 
 /** Photo du cadre d'un joueur : la sienne, sinon celle de la dernière étape. */
 const framed = (o: Obtained | undefined) => (o?.steps.find((s) => s.step === o.display?.step && s.shot) ?? [...(o?.steps ?? [])].reverse().find((s) => s.shot))?.shot;
