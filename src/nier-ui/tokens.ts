@@ -33,6 +33,7 @@ const LIGHT = `
   --nier-shadow: #bab5a1;
   --nier-text: #454138;
   --nier-on-low: #e6e1ca;        /* texte sur un fond d'encre */
+  --nier-knob: #dad4bb;          /* bouton d'un interrupteur : clair dans les deux modes */
   /* Image « à l'encre » : jaquettes et consoles qui n'ont pas le curseur. */
   --nier-ink-filter: grayscale(1) sepia(0.38) contrast(0.82) brightness(1.04);
   --nier-soft-filter: sepia(0.25) saturate(0.8);

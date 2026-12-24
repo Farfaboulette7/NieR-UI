@@ -32,7 +32,6 @@ function buildCss(tokens: string): string {
   const toggle = cls(gd, "Toggle");
   const toggleRail = cls(gd, "ToggleRail");
   const toggleSwitch = cls(gd, "ToggleSwitch");
-  const toggleOn = cls(gd, "On");
   const field = cls(gd, "Field");
   // Les lignes qui contiennent un bouton gardent le style du bouton (déjà foncé quand il a le focus).
   const focusedField = field
@@ -122,8 +121,7 @@ ${QAM} .DialogButton {${idle}}
 ${QAM} .DialogButton.gpfocus,
 ${QAM} .DialogButton:hover {${selected}}
 ${toggleRail ? `${QAM} ${toggleRail} {background: var(--nier-mid) !important; border-radius: 0 !important;}` : ""}
-${toggleRail && toggleOn ? `${QAM} ${toggleOn} ${toggleRail} {background: var(--nier-low) !important;}` : ""}
-${toggleSwitch ? `${QAM} ${toggleSwitch} {background: var(--nier-high) !important; border-radius: 0 !important;}` : ""}
+${toggleSwitch ? `${QAM} ${toggleSwitch} {background: var(--nier-knob) !important; border-radius: 0 !important;}` : ""}
 ${qamHeader ? `${QAM} ${qamHeader}, ${QAM} ${qamHeader}::before, ${QAM} ${qamHeader}::after {box-shadow: none !important; background: transparent !important;}` : ""}
 ${toggle ? `${QAM} ${toggle} {${unblue}}` : ""}
 ${toggleRail ? `${QAM} ${toggleRail} {${unblue}}` : ""}
