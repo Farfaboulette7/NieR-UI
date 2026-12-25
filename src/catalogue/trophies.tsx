@@ -10,6 +10,7 @@ import type { TabView } from "../launcher/tabView";
 import { locale } from "../launcher/i18n";
 import { ct, type CatKey } from "./i18n";
 import { promptText } from "./prompt";
+import { avatarOf } from "./social";
 import { formatDate, imageUrl, notifyCatalogue, useCatalogue, type CatGame, type CliResult } from "./store";
 
 const call = callable<[args: (string | number)[]], CliResult<any>>("catalogue_call");
@@ -103,7 +104,7 @@ interface View {
     trophies: Trophy[];
     obtained: Obtained[];
     mine: Record<string, { steps: Record<string, StepState>; obtained: { at: number; since: number } | null }>;
-    players: { id: number; username: string }[];
+    players: { id: number; username: string; avatar: boolean }[];
     /** Absents d'un ancien gestionnaire, et des données gardées avant la 1.5.2 (voir `receive`). */
     admin: boolean;
     created: string[];
@@ -344,9 +345,6 @@ function pick<T>(title: string, options: { label: string; value: T; url?: string
   });
 }
 
-/** Photo en grand. */
-const showPhoto = (title: string, url?: string) => void pick(title, [{ label: ct("manualClose"), value: true, url, big: true }], true);
-
 /** Miniature d'une capture dans la fenêtre de choix (hors de l'arbre de NieRDeck). */
 function Picture({ url, height }: { url: string; height: number }) {
   useCatalogue();
@@ -567,7 +565,7 @@ async function activateReview(r: Review, row: string) {
   const key = r.key ?? "";
   if (row === "photo") {
     playSfx("confirm");
-    return showPhoto(t.title, shotUrl(v, r.shot) ?? undefined);
+    return void pick(t.title, [{ label: ct("manualClose"), value: true, url: shotUrl(v, r.shot) ?? undefined, big: true }], true);
   }
   if (row === "message") {
     playSfx("confirm");
@@ -660,11 +658,11 @@ function message(none: CatKey = "trNone"): string {
   return ct(view.data ? none : "trUnavailable");
 }
 
-const SUBS = ["trAll", "trWinners", "trOthers", "trMine", "trCreations", "trHelp"] as const satisfies readonly CatKey[];
+const SUBS = ["trAll", "trOthers", "trMine", "trCreations", "trHelp"] as const satisfies readonly CatKey[];
 const HELP = ["trHelpShort", "trHelpShot", "trHelpWin", "trHelpCreate", "trHelpReview", "trHelpMore"] as const satisfies readonly CatKey[];
 let subAt = 0;
 /** Chaque sous-onglet garde sa sélection. */
-export const trophiesKey = () => `trophies:${SUBS[subAt]}`;
+export const trophiesKey = () => `trophies:${SUBS[subAt]}${SUBS[subAt] === "trOthers" && openPlayer !== null ? `:${openPlayer}` : ""}`;
 
 /** Une entrée de la liste : ce qu'elle montre, et ce que ses lignes font. */
 interface Entry {
@@ -672,7 +670,11 @@ interface Entry {
   title: string;
   content: (row?: string) => ReactNode;
   rows?: string[];
+  /** Ligne choisie en entrant ; sinon la première. */
+  initial?: string;
   activate?: (row: string) => void;
+  /** Entrée sans lignes : ce que fait A dessus. */
+  open?: () => void;
 }
 
 function trophyEntry(v: View, t: Trophy, item: Partial<NierMenuItem> = {}, shown?: string): Entry {
@@ -681,6 +683,7 @@ function trophyEntry(v: View, t: Trophy, item: Partial<NierMenuItem> = {}, shown
     title: t.title,
     content: (row) => trophyDetail(v, t, row, row ?? shown),
     rows: rowsOf(v, t).map((r) => r.id),
+    initial: shown?.startsWith("by:") ? shown : undefined, // sa photo reste affichée
     activate: (row) => void activate(t, row),
   };
 }
@@ -690,45 +693,47 @@ function section(title: string, entries: Entry[], note = ""): Entry[] {
   return entries.map((e, i) => (i ? e : { ...e, item: { ...e.item, section: title, sectionNote: note } }));
 }
 
-/** Par jeu, dans l'ordre des trophées choisi par l'administrateur. `note` : à droite du nom du jeu. */
-function byGame(shown: Trophy[], entry: (t: Trophy) => Entry, note?: (list: Trophy[]) => string): Entry[] {
-  return [...new Set(shown.map((t) => t.rom))].flatMap((rom) => {
-    const list = shown.filter((t) => t.rom === rom);
-    return section(list[0].game, list.map(entry), note?.(list));
-  });
+/** Autres joueurs qui ont, ou qui ont créé, au moins un trophée. */
+function othersOf(v: View) {
+  const { me, players, obtained, trophies } = v.data!;
+  return players
+    .filter((p) => p.id !== me)
+    .map((p) => ({
+      ...p,
+      won: obtained.filter((o) => o.account === p.id && trophyOf(v, o.trophy)),
+      created: trophies.filter((t) => t.origin === "player" && t.author === p.id && !t.archived),
+    }))
+    .filter((p) => p.won.length || p.created.length)
+    .sort((a, b) => a.username.localeCompare(b.username, locale()));
 }
+type Other = ReturnType<typeof othersOf>[number];
 
-const winnersOf = (v: View, t: Trophy) => v.data!.obtained.filter((o) => o.trophy === t.id).sort((a, b) => a.at - b.at);
+/** Joueur ouvert dans « Chez les autres » ; `null` : la liste des joueurs. */
+let openPlayer: number | null = null;
 
-/** Palmarès : un trophée, et tous ceux qui l'ont. */
-function winnersEntry(v: View, t: Trophy): Entry {
-  const winners = winnersOf(v, t);
-  const rows = winners.map((o): NierOption => ({ id: `by:${o.account}`, label: nameOf(v, o.account), badge: day(o.at), won: o.account === v.data!.me }));
-  const of = (row?: string) => winners.find((o) => `by:${o.account}` === row);
+function playerEntry(v: View, p: Other): Entry {
+  const last = p.won[0]; // du plus récent au plus ancien : l'ordre du serveur
+  const avatar = avatarOf(p.id, p.avatar);
   return {
-    item: { id: `w:${t.id}`, label: t.title, badge: winners.length ? ct(winners.length > 1 ? "trPlayers" : "trPlayer", { n: winners.length }) : undefined, won: won(v, t), muted: !winners.length },
-    title: t.title,
-    content: (row) => {
-      const o = of(row) ?? winners.find((x) => x.account === v.data!.me) ?? winners[0];
-      return (
-        <div>
-          <NierGameDetail
-            trophy={o ? "won" : "open"}
-            image={imageUrl(shotUrl(v, framed(o)))}
-            imageAlt={t.title}
-            imageTag={o && nameOf(v, o.account)}
-            compact
-            actions={<NierOptionList options={rows} selectedId={row} />}
-          />
-          <Text lines={[winners.length ? "" : ct("trNobody"), t.description, v.offline ? ct("trOffline") : ""]} />
-        </div>
-      );
-    },
-    rows: rows.map((r) => r.id),
-    activate: (row) => {
-      const url = shotUrl(v, framed(of(row)));
-      playSfx(url ? "confirm" : "unfocus");
-      if (url) showPhoto(t.title, url);
+    item: { id: `j:${p.id}`, label: p.username, badge: p.won.length ? `${ct("trGot")} : ${p.won.length}` : undefined },
+    title: p.username,
+    content: () => (
+      <div className="nier-profile">
+        {avatar && <img src={avatar} alt="" />}
+        <NierGameDetail
+          art={false}
+          fields={[
+            { label: ct("trGot"), value: `${p.won.length}` },
+            { label: ct("trInUse"), value: `${p.created.length}` },
+            ...(last ? [{ label: ct("trLast"), value: `${trophyOf(v, last.trophy)!.title}, ${day(last.at)}` }] : []),
+          ]}
+        />
+      </div>
+    ),
+    open: () => {
+      playSfx("open");
+      openPlayer = p.id;
+      notifyCatalogue();
     },
   };
 }
@@ -762,25 +767,25 @@ function entriesOf(v: View): Entry[] {
     case "trAll": {
       // Archivé : seulement chez ceux qui l'ont ou l'avaient commencé.
       const shown = data.trophies.filter((t) => !t.archived || data.mine[t.id]);
+      return [...new Set(shown.map((t) => t.rom))].flatMap((rom) => {
+        const list = shown.filter((t) => t.rom === rom);
+        return section(
+          list[0].game,
+          list.map((t) => trophyEntry(v, t, { muted: !won(v, t) })),
+          ct("trCount", { n: list.filter((t) => won(v, t)).length, total: list.length }),
+        );
+      });
+    }
+    case "trOthers": {
+      const others = othersOf(v);
+      const p = others.find((x) => x.id === openPlayer);
+      if (!p) return section(ct("trPlayers"), others.map((x) => playerEntry(v, x)), `${others.length}`);
+      const theirs = p.won.map((o) => trophyEntry(v, trophyOf(v, o.trophy)!, { id: `o:${o.trophy}`, badge: undefined, won: false }, `by:${p.id}`));
       return [
-        ...byGame(
-          shown,
-          (t) => trophyEntry(v, t, { muted: !won(v, t) }),
-          (list) => ct("trCount", { n: list.filter((t) => won(v, t)).length, total: list.length }),
-        ),
-        ...newEntry(v),
+        ...section(ct("trGotBy", { name: p.username }), theirs, `${theirs.length}`),
+        ...section(ct("trCreatedBy", { name: p.username }), p.created.map((t) => trophyEntry(v, t, { muted: !won(v, t) })), `${p.created.length}`),
       ];
     }
-    case "trWinners":
-      return byGame(
-        data.trophies.filter((t) => !t.archived || data.obtained.some((o) => o.trophy === t.id)),
-        (t) => winnersEntry(v, t),
-      );
-    case "trOthers":
-      return data.obtained.flatMap((o) => {
-        const t = trophyOf(v, o.trophy);
-        return t && o.account !== data.me ? [trophyEntry(v, t, { id: `o:${o.account}:${t.id}`, badge: nameOf(v, o.account), won: false }, `by:${o.account}`)] : [];
-      });
     case "trMine": {
       const mine = data.trophies.filter((t) => won(v, t)).sort((a, b) => data.mine[b.id].obtained!.at - data.mine[a.id].obtained!.at);
       const asked = data.trophies.flatMap((t) =>
@@ -791,7 +796,7 @@ function entriesOf(v: View): Entry[] {
           return [trophyEntry(v, t, { id: `q:${t.id}:${s.id}`, label: name ? `${t.title} : ${name}` : t.title, badge: ct(m.error ? "trNotSent" : m.pending ? "trPending" : "trRefused"), won: false }, `step:${s.id}`)];
         }),
       );
-      return [...section(ct("trAsked"), asked), ...section(ct("trGot"), mine.map((t) => trophyEntry(v, t, { badge: undefined })), `${mine.length}`)];
+      return [...section(ct("trGot"), mine.map((t) => trophyEntry(v, t, { badge: undefined })), `${mine.length}`), ...section(ct("trAsked"), asked, `${asked.length}`)];
     }
     case "trCreations": {
       const created = data.trophies.filter((t) => data.created.includes(t.id));
@@ -843,7 +848,7 @@ function entriesOf(v: View): Entry[] {
 
 const helpEntries = (): Entry[] => HELP.map((k) => ({ item: { id: k, label: ct(k) }, title: ct(k), content: () => <Text lines={[ct(`${k}Text`)]} /> }));
 
-/** Onglet Trophées : les cinq parties du launcher, et le palmarès (L2 / R2). */
+/** Onglet Trophées : cinq parties (L2 / R2), comme sur le launcher. */
 export function trophiesView(): TabView {
   const v = fresh();
   const list = SUBS[subAt] === "trHelp" ? helpEntries() : v?.data ? entriesOf(v) : [];
@@ -856,6 +861,7 @@ export function trophiesView(): TabView {
       labels: SUBS.map((k) => (k === "trCreations" && n ? `${ct(k)} ● ${n}` : ct(k))),
       active: subAt,
       step: (delta) => {
+        openPlayer = null;
         subAt = (subAt + delta + SUBS.length) % SUBS.length;
         notifyCatalogue();
       },
@@ -865,12 +871,21 @@ export function trophiesView(): TabView {
       const e = at(id);
       return e ? { title: e.title, content: e.content(row) } : { title: ct("trophies"), content: <NierGameDetail trophy="open" compact description={message(none)} /> };
     },
-    activate: () => undefined,
+    activate: (id) => at(id)?.open?.(),
+    back:
+      SUBS[subAt] === "trOthers" && openPlayer !== null
+        ? () => {
+            playSfx("back");
+            openPlayer = null;
+            notifyCatalogue();
+            return true;
+          }
+        : undefined,
     panel: (id) => {
       const e = at(id);
-      return e?.rows?.length && e.activate ? { rows: e.rows, activate: e.activate } : undefined;
+      return e?.rows?.length && e.activate ? { rows: e.rows, initial: e.initial, activate: e.activate } : undefined;
     },
-    hint: (id) => (at(id)?.rows?.length ? ct("openGame") : undefined),
+    hint: (id) => (at(id)?.rows?.length || at(id)?.open ? ct("openGame") : undefined),
   };
 }
 

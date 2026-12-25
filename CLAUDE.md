@@ -61,7 +61,7 @@ depuis le bouton du panneau d'accès rapide.
 - `src/launcher/` : données Steam, manette, audio, thème Steam, réglages, traductions (`i18n.ts`).
 - `src/catalogue/` + `catalogue.py` : onglet Catalogue, qui appelle le moteur installé dans
   `~/homebrew/data/NieRDeck/bin/`.
-- `src/catalogue/trophies.tsx` : onglet Trophées, six parties (`SUBS`, dont le palmarès) : liste à sous-titres (`section`), demande avec capture,
+- `src/catalogue/trophies.tsx` : onglet Trophées, cinq parties (`SUBS`), les mêmes que sur le launcher : liste à sous-titres (`section`), joueurs à ouvrir dans « Chez les autres » (`openPlayer`), demande avec capture,
   proposition (`promptText`, trophée pas fini repris), validation, archivage, aide courte. Commandes
   `trophees` et `trophee-…` du moteur : **moteur 1.5.2 ou plus**, donc publier le launcher avant. Pas de
   recadrage ni d'écran Admin sur le Deck. Trophée obtenu : `won` (coupe de `NierTrophy.tsx`, reprise du launcher). Fonctionnement : `docs/trophees.md` de FarfaLauncher.

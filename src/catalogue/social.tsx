@@ -83,7 +83,7 @@ export function presenceNow() {
 
 const avatars: Record<number, string | null | "loading"> = {};
 
-function avatarOf(id: number, has: boolean): string | undefined {
+export function avatarOf(id: number, has: boolean): string | undefined {
   if (!has) return undefined;
   const cur = avatars[id];
   if (cur === undefined) {
