@@ -63,6 +63,20 @@ export const NIER_DETAIL_CSS = `
   letter-spacing: var(--nier-tracking-wide);
   text-transform: uppercase;
 }
+/* Trophée sans photo : la coupe, en sombre une fois obtenu. */
+.nier-game-art[data-trophy][data-empty="true"] { height: 128px; }
+.nier-game-art[data-trophy="won"][data-empty="true"] {
+  color: var(--nier-on-low);
+  background-color: var(--nier-low);
+}
+.nier-game-art[data-trophy="won"] .nier-game-art-tag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  letter-spacing: var(--nier-tracking);
+  text-transform: none;
+}
 /* Coins de visée aux quatre angles */
 .nier-game-art::before {
   content: "";

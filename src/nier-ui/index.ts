@@ -3,6 +3,7 @@ export type { NierLayoutProps, NierTab, NierMenuItem } from "./NierLayout";
 export { nierGridMove, NierImage } from "./NierGrid";
 export type { NierPageView } from "./NierPage";
 export type { NierGridView } from "./NierGrid";
+export { NierTrophy } from "./NierTrophy";
 export { NierGameDetail } from "./NierGameDetail";
 export { NierBoxArt } from "./NierBoxArt";
 export type { NierBoxArtProps, NierBoxVisual } from "./NierBoxArt";

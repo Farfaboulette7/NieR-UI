@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { NierTrophy } from "./NierTrophy";
 
 export interface NierField {
   label: string;
@@ -11,6 +12,8 @@ export interface NierGameDetailProps {
   imageAlt?: string;
   /** Petite étiquette en bas à droite du visuel (provenance d'un jeu…). */
   imageTag?: string;
+  /** Trophée : sans photo, la coupe dans un cadre bas ; obtenu, elle est à l'encre et `imageTag` s'affiche toujours. */
+  trophy?: "won" | "open";
   /** false : pas de cadre d'image du tout (réglages, textes). */
   art?: boolean;
   /** Cadre d'image moins haut, pour laisser la place aux actions. */
@@ -24,7 +27,7 @@ export interface NierGameDetailProps {
 }
 
 /** Contenu type de la zone de droite. Les styles viennent de <NierStyles />. */
-export function NierGameDetail({ image, imageAlt = "", imageTag, art = true, compact = false, actions, fields = [], description, visual }: NierGameDetailProps) {
+export function NierGameDetail({ image, imageAlt = "", imageTag, trophy, art = true, compact = false, actions, fields = [], description, visual }: NierGameDetailProps) {
   const images = image ? (Array.isArray(image) ? image : [image]) : [];
   // Index de l'image en cours ; on passe à la suivante si elle ne charge pas.
   const [attempt, setAttempt] = useState({ key: images.join("|"), index: 0 });
@@ -40,16 +43,23 @@ export function NierGameDetail({ image, imageAlt = "", imageTag, art = true, com
         </div>
       )}
       {art && visual == null && (
-        <div className="nier-game-art" data-empty={!src} data-compact={compact}>
+        <div className="nier-game-art" data-empty={!src} data-trophy={trophy} data-compact={compact}>
           {src ? (
             <>
               {/* Image entière dans le cadre, sur un fond flou d'elle-même (bannière, jaquette verticale…). */}
               <img className="nier-game-art-backdrop" src={src} alt="" aria-hidden="true" />
               <img className="nier-game-art-image" src={src} alt={imageAlt} onError={() => setAttempt({ key, index: index + 1 })} />
-              {imageTag && <span className="nier-game-art-tag">{imageTag}</span>}
             </>
+          ) : trophy ? (
+            <NierTrophy size={88} />
           ) : (
             "No visual data"
+          )}
+          {imageTag && (src || trophy) && (
+            <span className="nier-game-art-tag">
+              {trophy === "won" && src && <NierTrophy size={22} stroke={2.6} />}
+              {imageTag}
+            </span>
           )}
         </div>
       )}

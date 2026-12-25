@@ -11,6 +11,7 @@ import { NierBackdrop } from "./NierBackdrop";
 import { NierGlyph } from "./NierChrome";
 import { NierPage, type NierPageView } from "./NierPage";
 import { NIER_PAGE_CSS } from "./pageStyles";
+import { NierWonMark } from "./NierTrophy";
 import { NierGrid, type NierGridView } from "./NierGrid";
 
 // Aucune dépendance à Decky ici : ce module ne connaît que React.
@@ -32,6 +33,11 @@ export interface NierMenuItem {
   alert?: boolean;
   /** Dessin d'une tuile sans image. */
   icon?: ReactNode;
+  /** Trophée obtenu par le joueur : la coupe remplace le petit carré. */
+  won?: boolean;
+  /** Sous-titre au-dessus de la ligne, qui ouvre une partie de la liste ; `sectionNote` : à sa droite. */
+  section?: string;
+  sectionNote?: string;
 }
 
 export interface NierLayoutProps {
@@ -94,7 +100,13 @@ interface MenuRowProps {
 const MenuRow = memo(
   function MenuRow({ item, selected, onSelect, onActivate }: MenuRowProps) {
     return (
-      <li>
+      <li role="presentation">
+        {item.section && (
+          <div className="nier-menu-section">
+            <span>{item.section}</span>
+            {item.sectionNote && <span>{item.sectionNote}</span>}
+          </div>
+        )}
         <button
           type="button"
           role="option"
@@ -105,7 +117,7 @@ const MenuRow = memo(
           onFocus={() => onSelect(item.id)}
           onClick={() => onActivate(item.id)}
         >
-          <span className="nier-menu-item-mark" aria-hidden="true" />
+          {item.won ? <NierWonMark /> : <span className="nier-menu-item-mark" aria-hidden="true" />}
           <span className="nier-menu-item-label">{item.label}</span>
           {item.badge && <span className="nier-menu-item-badge">{item.badge}</span>}
         </button>
@@ -118,6 +130,9 @@ const MenuRow = memo(
     a.item.label === b.item.label &&
     a.item.badge === b.item.badge &&
     a.item.muted === b.item.muted &&
+    a.item.won === b.item.won &&
+    a.item.section === b.item.section &&
+    a.item.sectionNote === b.item.sectionNote &&
     a.onSelect === b.onSelect &&
     a.onActivate === b.onActivate,
 );
@@ -134,11 +149,12 @@ const MENU_WINDOW_MARGIN = 12;
  * curseur, ou de la zone affichée quand on fait défiler au doigt. Les lignes ont
  * toutes la même hauteur ; l'espace des autres est réservé par deux espaceurs.
  */
-function useMenuWindow(listRef: RefObject<HTMLUListElement | null>, count: number, active: number, resetKey?: string) {
+function useMenuWindow(listRef: RefObject<HTMLUListElement | null>, count: number, active: number, even: boolean, resetKey?: string) {
   const [start, setStart] = useState(0);
   // Hauteur d'une ligne, écart compris, mesurée sur la liste dessinée.
   const [pitch, setPitch] = useState(52);
-  const windowed = count > MENU_WINDOW_MIN;
+  // shortcut: une liste à sous-titres est dessinée en entier (hauteurs inégales), à revoir au-delà de quelques centaines de lignes.
+  const windowed = even && count > MENU_WINDOW_MIN;
   const center = (i: number) => Math.max(0, Math.min(count - MENU_WINDOW, i - Math.floor(MENU_WINDOW / 2)));
 
   // Curseur près d'un bord (ou hors) de la fenêtre : recentrée sur lui.
@@ -222,7 +238,7 @@ export function NierLayout({
   const footerRef = useRef<HTMLElement>(null);
   useFooterFit(footerRef);
   const activeIndex = Math.max(0, menuItems.findIndex((i) => i.id === activeItemId));
-  const win = useMenuWindow(listRef, menuItems.length, activeIndex, activeTabId);
+  const win = useMenuWindow(listRef, menuItems.length, activeIndex, !menuItems.some((i) => i.section), activeTabId);
   // Rappels stables pour les lignes mémorisées (l'hôte en recrée à chaque rendu).
   const handlers = useRef({ onItemSelect, onItemActivate });
   handlers.current = { onItemSelect, onItemActivate };
@@ -240,7 +256,7 @@ export function NierLayout({
     } else if (item.offsetTop + item.offsetHeight + margin > list.scrollTop + list.clientHeight) {
       list.scrollTop = item.offsetTop + item.offsetHeight + margin - list.clientHeight;
     }
-  }, [activeItemId, activeTabId, win.start]);
+  }, [activeItemId, activeIndex, activeTabId, win.start]);
 
   // Titre d'une liste ou d'une partie de page, et ses onglets L2 / R2.
   const bar = (

@@ -253,6 +253,43 @@ export const NIER_LAYOUT_CSS = `
   height: 10px;
   background-color: currentColor;
 }
+/* Sous-titre d'une partie de la liste : plus d'air au-dessus qu'en dessous, et un filet. */
+.nier-menu-section {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 14px 0 12px;
+  padding-bottom: 5px;
+  border-bottom: var(--nier-line) solid var(--nier-low);
+  font-size: 19px;
+  color: var(--nier-text);
+}
+.nier-menu-list > li:first-child > .nier-menu-section { margin-top: 0; }
+.nier-menu-section > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.nier-menu-section > span + span { flex: none; }
+/* Trophée obtenu : la coupe dans un bloc d'encre, sur toute la hauteur de la ligne (inversé sous le curseur). */
+.nier-won-mark {
+  flex: none;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  margin-left: -18px;
+  color: var(--nier-on-low);
+  background-color: var(--nier-low);
+  transition: color var(--nier-fast) linear, background-color var(--nier-fast) linear;
+}
+.nier-option .nier-won-mark { width: 50px; margin-left: -16px; }
+.nier-menu-item[aria-selected="true"] .nier-won-mark,
+.nier-option[data-selected="true"] .nier-won-mark {
+  color: var(--nier-low);
+  background-color: var(--nier-high);
+}
 .nier-menu-item-label {
   flex: 1;
   min-width: 0;
