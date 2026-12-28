@@ -65,6 +65,10 @@ depuis le bouton du panneau d'accès rapide.
   proposition (`promptText`, trophée pas fini repris), validation, archivage, aide courte. Commandes
   `trophees` et `trophee-…` du moteur : **moteur 1.5.2 ou plus**, donc publier le launcher avant. Pas de
   recadrage ni d'écran Admin sur le Deck. Trophée obtenu : `won` (coupe de `NierTrophy.tsx`, reprise du launcher). Fonctionnement : `docs/trophees.md` de FarfaLauncher.
+  `trophyCounts` : compteur « obtenus/total » des jaquettes et du bouton Trophées de la page d'un jeu.
+- Page Contrôles (`gamePage.tsx`, `remap.ts`) : boutons et raccourcis de tous les émulateurs (menu L4,
+  accéléré L5, états de Dolphin sans bouton par défaut). Le moteur lit ces raccourcis sur la manette
+  (`deck_buttons.rs`). Commandes `commandes-regler` et `commandes-portee` : **moteur plus récent que 1.5.4**.
 - `src/index.tsx` : point d'entrée (remplacement de l'accueil et de la page de jeu).
 
 ## Sur le Deck

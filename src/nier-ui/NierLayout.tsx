@@ -31,6 +31,8 @@ export interface NierMenuItem {
   muted?: boolean;
   /** L'étiquette `badge` demande une action (mise à jour), dans une grille. */
   alert?: boolean;
+  /** Trophées « obtenus/total », sur une jaquette. */
+  trophies?: string;
   /** Dessin d'une tuile sans image. */
   icon?: ReactNode;
   /** Trophée obtenu par le joueur : la coupe remplace le petit carré. */

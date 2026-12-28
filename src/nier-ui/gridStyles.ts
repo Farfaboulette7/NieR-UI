@@ -124,12 +124,17 @@ export const NIER_GRID_CSS = `
   font-size: 18px;
   line-height: 1.25;
 }
-.nier-cover-tag {
+/* Étiquette à gauche, trophées à droite ; trop larges ensemble : les trophées gardent le coin, dessous. */
+.nier-cover-tags {
   position: absolute;
-  left: 0;
-  bottom: 0;
+  inset: auto 0 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.nier-cover-tag {
   max-width: 100%;
-  padding: 5px 9px;
+  padding: 5px 6px;
   font-size: 16px;
   line-height: 1.2;
   text-align: left;
@@ -137,6 +142,13 @@ export const NIER_GRID_CSS = `
   background-color: var(--nier-low);
 }
 .nier-cover-tag[data-alert="true"] { background-color: var(--nier-alert-text); }
+.nier-cover-trophies {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
 
 .nier-covers {
   flex: 1;

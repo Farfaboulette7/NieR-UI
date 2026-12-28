@@ -16,6 +16,7 @@ import { checkRa, loadRa, openRaProfile, raState } from "./store";
 import { myReportsView, myRequestsView, unreadReports } from "./community";
 import { friendsPresent, friendsView, newVersion, statsView, versionsView } from "./social";
 import { adjustLimit, downloadsCount, downloadsView, limitLabel } from "./extras";
+import { trophyCounts } from "./trophies";
 import {
   CAT_KINDS,
   configure,
@@ -95,10 +96,11 @@ export function catalogueView(cat: CatState): TabView {
     // Filtre de la liste (Tous / Installés / Recomp / Émulation), comme la bibliothèque du launcher.
     const games = (list?.games ?? []).filter((g) => matchesKind(g, cat.kind));
     const find = (id?: string) => games.find((g) => `g:${g.id}` === id);
+    const trophies = trophyCounts();
     const { letters, jump } = lettersNav(games.map((g) => ({ id: `g:${g.id}`, name: g.name })));
     return {
       menuTitle: `${listTitle(cat, open)}${games.length ? `, ${gamesCount(games.length)}` : ""}${list?.loading && games.length ? "…" : ""}`,
-      items: games.map((g): NierMenuItem => ({ id: `g:${g.id}`, label: `${cat.favorites.has(g.id) ? "★ " : ""}${g.name}`, ...coverTag(cat, g) })),
+      items: games.map((g): NierMenuItem => ({ id: `g:${g.id}`, label: `${cat.favorites.has(g.id) ? "★ " : ""}${g.name}`, ...coverTag(cat, g), trophies: trophies.get(g.id) })),
       grid: {
         kind: "covers",
         images: (id) => [imageUrl(find(id)?.coverUrl)].filter(Boolean) as string[],

@@ -91,6 +91,7 @@ interface GameList {
 
 const backendStatus = callable<[], CatStatus>("catalogue_status");
 const backendCall = callable<[args: (string | number)[]], CliResult<any>>("catalogue_call");
+const backendCallText = callable<[args: (string | number)[], text: string], CliResult<any>>("catalogue_call_text");
 const backendConfigure = callable<[server: string, token: string], CliResult<CatInfo>>("catalogue_configure");
 const backendInstall = callable<[romId: number, emulator: string, recomp: string], boolean>("catalogue_install");
 const backendUpdateIfNewer = callable<[], CliResult<{ version: string; updated: boolean }>>("catalogue_update_cli_if_newer");
@@ -993,12 +994,16 @@ export async function checkRa() {
   }
 }
 
-// ───────────── Commandes (onglet Contrôles du launcher, en lecture seule) ─────────────
+// ───────────── Commandes (onglet Contrôles du launcher) ─────────────
+
+export type ControlsScope = "jeu" | "emulateur" | "tous";
 
 export interface CatControls {
   ports: number;
-  layout: string | null;
-  buttons: { id: string; label: string; pad: string; keys: string }[];
+  /** Console des boutons (absent : launcher d'avant la 1.5.5, GameCube seulement). */
+  console?: string;
+  buttons: { id: string; label: string; pad: string; hotkey?: boolean }[];
+  scope: ControlsScope;
   binds: ({ pad: Record<string, string>; keys: Record<string, string> } | null)[];
   emulator: string | null;
 }
@@ -1015,6 +1020,30 @@ export async function loadControls(romId: number) {
   controls[romId] = r.data ? (r.data as CatControls) : { error: errorText(r) };
   changed();
 }
+
+let savingControls = false;
+
+async function saveControls(romId: number, send: () => Promise<CliResult<any>>) {
+  if (savingControls) return;
+  savingControls = true;
+  const r = await send().finally(() => (savingControls = false));
+  if (r.data) {
+    // Les réglages peuvent valoir pour d'autres jeux : leurs pages seront relues.
+    for (const id of Object.keys(controls)) delete controls[Number(id)];
+    controls[romId] = r.data as CatControls;
+  } else toaster.toast({ title: ct("pageControls"), body: ct("error", { error: errorText(r) }) });
+  changed();
+}
+
+/** Boutons du joueur 1 (la manette du Deck) ; ceux des autres joueurs restent. */
+export function setPadBinds(romId: number, pad: Record<string, string>) {
+  const c = controls[romId];
+  if (!c || c === "loading" || "error" in c) return;
+  const binds = [{ keys: c.binds[0]?.keys ?? {}, pad }, ...c.binds.slice(1)];
+  void saveControls(romId, () => backendCallText(["commandes-regler", romId], JSON.stringify(binds)));
+}
+
+export const setControlsScope = (romId: number, scope: ControlsScope) => void saveControls(romId, () => backendCall(["commandes-portee", romId, scope]));
 
 // ───────────── Livret PDF (Médias → Livret), lu page par page en plein écran ─────────────
 

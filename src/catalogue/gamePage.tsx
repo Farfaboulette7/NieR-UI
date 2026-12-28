@@ -1,6 +1,6 @@
 // Page d'un jeu de l'onglet Farfa project : les onglets de la page de jeu de FarfaLauncher
 // (Informations, Installation, Langue, Sauvegardes, Nouveautés, Médias, Classement), rangés en
-// cinq groupes. A en ouvre un, puis agit sur une ligne (installer, choisir…) ; B revient en arrière.
+// six groupes. A en ouvre un, puis agit sur une ligne (installer, choisir…) ; B revient en arrière.
 import { toaster } from "@decky/api";
 import type { ReactNode } from "react";
 import { NierAchievementList, NierGameDetail, NierImage, NierMeter, NierOptionList, NierPeopleList, type NierField, type NierMenuItem, type NierOption } from "../nier-ui";
@@ -25,7 +25,8 @@ import {
   reviewRows,
   reviewsDetail,
 } from "./community";
-import { activateGameTrophy, gameTrophies, gameTrophiesDetail, gameTrophyRows } from "./trophies";
+import { choices, remap, sourceOf } from "./remap";
+import { activateGameTrophy, gameTrophies, gameTrophiesDetail, gameTrophyRows, pick, trophyCounts } from "./trophies";
 import { activateScreenshotRow, screenshotRows, screenshotsDetail } from "./screenshots";
 import {
   achievementsOf,
@@ -47,7 +48,9 @@ import {
   openHistory,
   pickVersion,
   setLanguage,
+  setControlsScope,
   setOpenGame,
+  setPadBinds,
   toggleFavorite,
   syncGame,
   uninstall,
@@ -58,6 +61,8 @@ import {
   type CatGame,
   type CatOffer,
   type catalogueState,
+  type CatControls,
+  type ControlsScope,
 } from "./store";
 
 declare const SteamClient: any;
@@ -454,7 +459,7 @@ function achievementsDetail(romId: number, row?: string): ReactNode {
   );
 }
 
-// ───────────── Contrôles (onglet Contrôles du launcher, en lecture seule) ─────────────
+// ───────────── Contrôles (onglet Contrôles du launcher) ─────────────
 
 const DECK_BUTTONS: Record<string, string> = {
   south: "A",
@@ -470,6 +475,10 @@ const DECK_BUTTONS: Record<string, string> = {
   select: "View ⧉",
   start: "Menu ☰",
   mode: "STEAM",
+  l4: "L4",
+  l5: "L5",
+  r4: "R4",
+  r5: "R5",
 };
 
 /** Nom d'une source du launcher (`south`, `lx-`, `key:KeyW`…) sur le Deck. */
@@ -502,11 +511,9 @@ function controlsDetail(cat: CatState, romId: number, row?: string): ReactNode {
   return (
     <div>
       <NierGameDetail art={false} fields={fields} />
-      <Text>{ct("ctlDeckNote")}</Text>
       {buttons.length > 0 ? (
         <>
           <div className="nier-ach-progress-label">{ct("ctlButtons")}</div>
-          {/* A entre dans la liste, ↑ ↓ la fait défiler (une console a plus de boutons que l'écran n'a de place). */}
           <NierOptionList options={buttons} selectedId={row} />
         </>
       ) : (
@@ -519,12 +526,68 @@ function controlsDetail(cat: CatState, romId: number, row?: string): ReactNode {
 /** Boutons de la console pour le joueur 1 (la manette du Deck) : réglage du launcher, sinon celui par défaut. */
 function controlRows(romId: number): NierOption[] {
   const c = controlsOf(romId);
-  if (!c || c === "loading" || "error" in c) return [];
+  if (!c || c === "loading" || "error" in c || !c.buttons.length) return [];
   const mine = c.binds[0]?.pad ?? {};
-  return c.buttons.map((b) => {
-    const name = deckSource(mine[b.id] ?? b.pad);
-    return { id: `btn:${b.id}`, label: b.label, badge: mine[b.id] && mine[b.id] !== b.pad ? ct("ctlRemapped", { button: name }) : name };
-  });
+  // Les raccourcis d'abord : les boutons de la console sont nombreux.
+  const buttons = [...c.buttons.filter((b) => b.hotkey), ...c.buttons.filter((b) => !b.hotkey)];
+  return [
+    { id: "ctl:scope", label: ct("ctlScope"), badge: scopeLabel(c.scope, c) },
+    ...buttons.map((b) => {
+      const source = sourceOf(b, mine);
+      const name = source ? deckSource(source) : ct("ctlNone");
+      return { id: `btn:${b.id}`, label: buttonLabel(c, b), badge: source !== b.pad ? ct("ctlRemapped", { button: name }) : name };
+    }),
+    { id: "ctl:reset", label: ct("ctlReset") },
+  ];
+}
+
+const HOTKEY_LABEL: Record<string, CatKey> = { menu: "ctlMenu", fast: "ctlFast", "save-state": "ctlSaveState", "load-state": "ctlLoadState" };
+/** Le moteur nomme les boutons en français. « Croix » est la croix directionnelle, ou le ✕ des PlayStation. */
+const EN_BUTTON: [RegExp, string][] = [
+  [/^(Croix|Flèche)(?= )/, "D-pad"],
+  [/^Croix$/, "Cross"],
+  [/^Rond$/, "Circle"],
+  [/^Carré$/, "Square"],
+  [/^Clic stick gauche$/, "Left stick click"],
+  [/^Clic stick droit$/, "Right stick click"],
+  [/^Stick G(?= )/, "Left stick"],
+  [/^Stick D(?= )/, "Right stick"],
+  [/^Secouer$/, "Shake"],
+  [/^Pointeur/, "Pointer"],
+  [/^Échanger les écrans$/, "Swap screens"],
+];
+const buttonLabel = (c: CatControls, b: { id: string; label: string; hotkey?: boolean }) => {
+  if (b.hotkey && HOTKEY_LABEL[b.id]) return ct(HOTKEY_LABEL[b.id]);
+  const name = lang() === "en" ? EN_BUTTON.reduce((n, [fr, en]) => n.replace(fr, en), b.label) : b.label;
+  return `${c.console ?? "GameCube"} ${name}`;
+};
+
+const scopeLabel = (scope: ControlsScope, c: CatControls) =>
+  scope === "jeu" ? ct("ctlScopeGame") : scope === "tous" ? ct("ctlScopeAll", { console: c.console ?? "GameCube" }) : ct("ctlScopeEmulator", { name: c.emulator ?? "" });
+
+async function activateControl(romId: number, row: string) {
+  const c = controlsOf(romId);
+  if (!c || c === "loading" || "error" in c) return;
+  playSfx("confirm");
+  if (row === "ctl:reset") return setPadBinds(romId, {});
+  if (row === "ctl:scope") {
+    const scopes: ControlsScope[] = ["jeu", "emulateur", "tous"];
+    const scope = await pick(ct("ctlScope"), scopes.map((s) => ({ label: scopeLabel(s, c), value: s, focused: s === c.scope })));
+    if (scope && scope !== c.scope) setControlsScope(romId, scope);
+    return;
+  }
+  const button = c.buttons.find((b) => `btn:${b.id}` === row);
+  if (!button) return;
+  const mine = c.binds[0]?.pad ?? {};
+  const now = sourceOf(button, mine);
+  const options = choices(c.buttons, mine, button).map(({ source, user }) => ({
+    label: user ? ct("ctlUsed", { button: deckSource(source), use: buttonLabel(c, user) }) : deckSource(source),
+    value: source,
+    focused: source === now,
+  }));
+  if (button.hotkey) options.unshift({ label: ct("ctlNone"), value: "", focused: !now });
+  const source = await pick(ct("ctlPick", { name: buttonLabel(c, button) }), options, true, ct(button.hotkey ? "ctlPickHotkey" : "ctlPickButton"));
+  if (source !== null && source !== now) setPadBinds(romId, remap(c.buttons, mine, button, source));
 }
 
 // ───────────── La page ─────────────
@@ -552,8 +615,9 @@ type PageItem =
 const GROUPS: { id: string; label: CatKey; parts: PageItem[] }[] = [
   { id: "version", label: "groupVersion", parts: ["install", "language"] },
   { id: "saves", label: "pageSaves", parts: ["saves"] },
-  { id: "community", label: "groupCommunity", parts: ["achievements", "trophies", "reviews", "ranking", "gameReports"] },
+  { id: "community", label: "groupCommunity", parts: ["achievements", "reviews", "ranking", "gameReports"] },
   { id: "infos", label: "groupInfos", parts: ["info", "media", "screenshots", "news"] },
+  { id: "trophies", label: "trophies", parts: ["trophies"] },
   { id: "manage", label: "groupManage", parts: ["controls", "report", "steam", "uninstall"] },
 ];
 
@@ -682,6 +746,7 @@ function activateRow(cat: CatState, romId: number, item: PageItem, row: string) 
     if (row === "steam:open") return openSteamPage(cat, romId);
     if (row === "steam:shortcut") return void ensureShortcut(romId, true);
   }
+  if (item === "controls") return void activateControl(romId, row);
   if (item === "trophies") return activateGameTrophy(row);
   if (item === "screenshots") return activateScreenshotRow(romId, d?.game?.name ?? "", row);
   if (item === "reviews") return activateReviewRow(romId, row);
@@ -858,6 +923,7 @@ function groupBadge(cat: CatState, romId: number, id: string, parts: PageItem[])
     const lang = cat.languages[romId]?.language;
     return [defaultOffer(d, offersOf(d))?.name ?? (d ? kindLabel(undefined, d) : ""), lang ? ct(lang === "fr" ? "langFr" : "langEn") : ""].filter(Boolean).join(", ");
   }
+  if (id === "trophies") return trophyCounts().get(romId);
   if (id === "saves") return fullDetails(cat, romId)?.installed?.saves?.off ? ct("savesOff") : undefined;
   return parts
     .slice(0, 2)
@@ -918,7 +984,7 @@ export function gamePageView(cat: CatState, romId: number, game: CatGame | undef
               // Installation : le curseur arrive sur ce que « Jouer » lance (ou ce qui est conseillé).
               initial: offer && offerRow(offer),
               activate: (row) => activateRow(cat, romId, part, row),
-              browseOnly: part === "achievements" || part === "controls",
+              browseOnly: part === "achievements",
               // Avis : ← → change la note, la difficulté, ou « terminé à ».
               adjust: part === "reviews" ? (row, delta) => adjustReview(romId, row, delta) : undefined,
               adjustable: part === "reviews" ? reviewAdjustable : undefined,

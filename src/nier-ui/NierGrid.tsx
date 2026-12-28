@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { NierMenuItem } from "./NierLayout";
 import { gridStep, type GridMove } from "./gridStep";
+import { NierTrophy } from "./NierTrophy";
 
 /** `covers` : jaquettes ; `tiles` : boutons puis tuiles ; `home` : dernier jeu en grand, puis une rangée. */
 export interface NierGridView {
@@ -86,11 +87,19 @@ function Cover({ images, named, ...cell }: CellProps & { images: (id: string) =>
     <button {...cellProps(cell)} className="nier-cover">
       <span className="nier-cover-art">
         <NierImage sources={armed ? images(item.id) : []} fallback={<span className="nier-cover-name">{item.label}</span>} />
-        {item.badge && (
-          <span className="nier-cover-tag" data-alert={!!item.alert}>
-            {item.badge}
-          </span>
-        )}
+        <span className="nier-cover-tags">
+          {item.badge && (
+            <span className="nier-cover-tag" data-alert={!!item.alert}>
+              {item.badge}
+            </span>
+          )}
+          {item.trophies && (
+            <span className="nier-cover-tag nier-cover-trophies">
+              <NierTrophy size={16} stroke={3} />
+              {item.trophies}
+            </span>
+          )}
+        </span>
       </span>
       {named && <span className="nier-cover-label">{item.label}</span>}
     </button>

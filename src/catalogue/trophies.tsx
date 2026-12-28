@@ -2,7 +2,7 @@
 // Rien à voir avec les succès RetroAchievements (page « Succès »). Demander une validation se fait
 // sans clavier : étape, puis capture. Le recadrage de la photo et la gestion se font sur PC.
 import { callable, toaster } from "@decky/api";
-import { DialogButton, Focusable, ModalRoot, showModal } from "@decky/ui";
+import { DialogButton, Focusable, ModalRoot, NavEntryPositionPreferences, showModal } from "@decky/ui";
 import type { ReactNode } from "react";
 import { NierGameDetail, NierOptionList, NierTrophy, type NierMenuItem, type NierOption } from "../nier-ui";
 import { playSfx } from "../launcher/audio";
@@ -311,7 +311,7 @@ function trophyDetail(v: View, t: Trophy, row?: string, shown = row): ReactNode 
 // ───────────── Demande ─────────────
 
 /** Fenêtre de choix à la manette ; `null` : annulé. Un seul choix possible : pas de question. */
-function pick<T>(title: string, options: { label: string; value: T; url?: string; big?: boolean }[], ask = options.length > 1, note = ""): Promise<T | null> {
+export function pick<T>(title: string, options: { label: string; value: T; url?: string; big?: boolean; focused?: boolean }[], ask = options.length > 1, note = ""): Promise<T | null> {
   if (!ask) return Promise.resolve(options[0]?.value ?? null);
   return new Promise((resolve) => {
     let done = false;
@@ -324,10 +324,11 @@ function pick<T>(title: string, options: { label: string; value: T; url?: string
         <ModalRoot closeModal={closeModal} onCancel={() => finish(null)}>
           <div style={{ fontSize: 20, fontWeight: 600, marginBottom: 12 }}>{title}</div>
           {note && <div style={{ marginBottom: 12, whiteSpace: "pre-line" }}>{note}</div>}
-          <Focusable style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <Focusable navEntryPreferPosition={NavEntryPositionPreferences.PREFERRED_CHILD} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {options.map((o, i) => (
               <DialogButton
                 key={i}
+                preferredFocus={o.focused}
                 onClick={() => {
                   finish(o.value);
                   closeModal?.();
@@ -889,10 +890,25 @@ export function trophiesView(): TabView {
   };
 }
 
-/** Page d'un jeu : ses trophées. A en ouvre la demande. Archivé : seulement si quelqu'un l'a. */
+/** « obtenus/total » de chaque jeu qui a des trophées. Archivé : seulement si le joueur l'a ou l'avait commencé. */
+export function trophyCounts(): Map<number, string> {
+  const v = fresh();
+  const counts = new Map<number, { won: number; total: number }>();
+  for (const t of v?.data?.trophies ?? []) {
+    if (t.archived && !v!.data!.mine[t.id]) continue;
+    const c = counts.get(t.rom) ?? { won: 0, total: 0 };
+    counts.set(t.rom, { won: c.won + (won(v!, t) ? 1 : 0), total: c.total + 1 });
+  }
+  return new Map([...counts].map(([rom, c]) => [rom, `${c.won}/${c.total}`]));
+}
+
+/** Page d'un jeu : ses trophées, ceux du joueur d'abord. A en ouvre la demande. Archivé : seulement si quelqu'un l'a. */
 export const gameTrophies = (romId: number) => {
-  const data = fresh()?.data;
-  return data?.trophies.filter((t) => t.rom === romId && (!t.archived || data.mine[t.id] || data.obtained.some((o) => o.trophy === t.id))) ?? [];
+  const v = fresh();
+  const data = v?.data;
+  if (!data) return [];
+  const list = data.trophies.filter((t) => t.rom === romId && (!t.archived || data.mine[t.id] || data.obtained.some((o) => o.trophy === t.id)));
+  return [...list.filter((t) => won(v, t)), ...list.filter((t) => !won(v, t))];
 };
 
 export function gameTrophyRows(romId: number): NierOption[] {
