@@ -30,7 +30,7 @@ READ_COMMANDS = {"info", "consoles", "jeux", "recherche", "installes", "jeu", "e
                  "resultat", "reveil", "favoris", "fiche", "succes", "compte-ra", "commandes",
                  "rapport-fichiers", "mes-rapports", "support", "avis", "captures", "trophees", "signalements", "mes-demandes",
                  "amis", "stats", "classement"}
-WRITE_COMMANDS = {"desinstaller", "choisir", "deconnexion", "utiliser", "langue", "restaurer", "veille", "favori",
+WRITE_COMMANDS = {"desinstaller", "choisir", "programme", "deconnexion", "utiliser", "langue", "restaurer", "veille", "favori",
                   "plantage", "avis-supprimer", "captures-importer", "capture-supprimer", "trophee-oublier", "trophee-retirer", "trophee-archiver", "presence", "presence-quitter", "hors-ligne", "stats-masquees", "commandes-portee"}
 # Commandes qui reçoivent un texte saisi par le joueur sur leur entrée standard.
 TEXT_COMMANDS = {"commandes-regler", "signaler", "repondre-rapport", "avis-publier", "rapports-vus", "demander", "trophee-demander", "trophee-proposer", "trophee-creer", "trophee-decider"}

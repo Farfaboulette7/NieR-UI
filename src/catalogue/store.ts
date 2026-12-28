@@ -64,6 +64,16 @@ export interface CatGame {
 }
 
 /** Filtres des listes de jeux, comme la bibliothèque du launcher. */
+/** Programme d'un jeu PC : le jeu, son launcher, un bonus… */
+export interface CatProgram {
+  id: string;
+  exe: string;
+  label: string;
+  role: "game" | "launcher" | "bonus" | "tool" | "other";
+  /** Celui que lance « Jouer ». */
+  current: boolean;
+}
+
 export type CatKind = "all" | "installed" | "recomp" | "emulation";
 export const CAT_KINDS: CatKind[] = ["all", "installed", "recomp", "emulation"];
 
@@ -222,6 +232,8 @@ interface CatState {
   busy: string | null;
   notice: string | null;
   languages: Record<number, CatLanguage>;
+  /** Programmes d'un jeu PC installé, fichiers écartés par le tri compris (`other`). */
+  programs: Record<number, CatProgram[]>;
   /** Page de jeu ouverte dans l'onglet (sous la liste `openList`). */
   openGame: number | null;
   /** Reste de la fiche (temps de jeu, nouveautés, classement, shaders). */
@@ -246,6 +258,7 @@ const state: CatState = {
   busy: null,
   notice: null,
   languages: {},
+  programs: {},
   history: null,
   openGame: null,
   sheets: {},
@@ -473,6 +486,13 @@ export async function loadDetails(romId: number, force = false) {
       state.languages = { ...state.languages, [romId]: l.data };
       changed();
     }
+  }
+  // Jeu PC : ses autres programmes (un moteur d'avant la 1.5.5 ne les donne pas).
+  const pc = r.data?.installed?.executable && r.data.installed.pc;
+  if (pc && !pc.cod) {
+    const p = await backendCall(["executables", romId, "--tous"]);
+    state.programs = { ...state.programs, [romId]: p.data?.programs ?? [] };
+    changed();
   }
 }
 
@@ -709,6 +729,13 @@ export async function uninstall(romId: number) {
   toaster.toast({ title: "NieRDeck", body: ct("uninstallDone", { name }) });
   changed();
   void refreshStatus();
+}
+
+/** Programme à lancer à la place du jeu, à la prochaine partie seulement. */
+export async function askProgram(romId: number, id: string): Promise<boolean> {
+  const r = await backendCall(["programme", romId, id]);
+  if (r.error) toaster.toast({ title: "NieRDeck", body: ct("error", { error: errorText(r) }) });
+  return !r.error;
 }
 
 export async function chooseExecutable(romId: number, exe: string) {

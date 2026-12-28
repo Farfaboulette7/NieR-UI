@@ -38,6 +38,7 @@ import {
   openManual,
   resumeInstall,
   cancelInstall,
+  askProgram,
   chooseExecutable,
   ensureShortcut,
   formatDate,
@@ -60,6 +61,7 @@ import {
   type CatDetails,
   type CatGame,
   type CatOffer,
+  type CatProgram,
   type catalogueState,
   type CatControls,
   type ControlsScope,
@@ -594,6 +596,8 @@ async function activateControl(romId: number, row: string) {
 
 type PageItem =
   | "play"
+  | "programs"
+  | "exe"
   | "info"
   | "install"
   | "language"
@@ -613,13 +617,22 @@ type PageItem =
 
 /** Boutons de la page, et les parties que chacun ouvre (onglets L2 / R2). */
 const GROUPS: { id: string; label: CatKey; parts: PageItem[] }[] = [
-  { id: "version", label: "groupVersion", parts: ["install", "language"] },
+  { id: "programs", label: "groupPrograms", parts: ["programs"] },
+  { id: "version", label: "groupVersion", parts: ["install", "exe", "language"] },
   { id: "saves", label: "pageSaves", parts: ["saves"] },
   { id: "community", label: "groupCommunity", parts: ["achievements", "reviews", "ranking", "gameReports"] },
   { id: "infos", label: "groupInfos", parts: ["info", "media", "screenshots", "news"] },
   { id: "trophies", label: "trophies", parts: ["trophies"] },
   { id: "manage", label: "groupManage", parts: ["controls", "report", "steam", "uninstall"] },
 ];
+
+/** Programmes à lancer à côté du jeu : son launcher, un deuxième jeu, un artbook… */
+const otherPrograms = (cat: CatState, romId: number) => (cat.programs[romId] ?? []).filter((p) => !p.current && p.role !== "other");
+
+/** Le launcher du jeu se reconnaît mieux ainsi que par le nom de son fichier. */
+function programName(p: CatProgram, all: CatProgram[]): string {
+  return p.role === "launcher" && all.filter((o) => o.role === "launcher").length === 1 ? ct("gameLauncher") : p.label;
+}
 
 /** Parties qui ont quelque chose à montrer pour ce jeu. */
 function availableParts(cat: CatState, romId: number, game?: CatGame): Set<PageItem> {
@@ -633,6 +646,8 @@ function availableParts(cat: CatState, romId: number, game?: CatGame): Set<PageI
   add(!d?.offline, "install");
   add(cat.languages[romId]?.language, "language");
   add(d?.installed?.executable, "saves", "controls");
+  add(installed && otherPrograms(cat, romId).length, "programs");
+  add(installed && (cat.programs[romId]?.length ?? 0) > 1, "exe");
   // Succès : seulement pour un jeu qui en a (comme l'onglet du launcher).
   const ach = achievementsOf(romId);
   add(ach && ach !== "loading", "achievements");
@@ -653,6 +668,8 @@ function setOpenPart(romId: number, part: PageItem | null) {
 }
 
 const ITEM_LABEL: Record<Exclude<PageItem, "play">, CatKey> = {
+  programs: "groupPrograms",
+  exe: "pageExe",
   info: "pageInfo",
   install: "pageInstall",
   language: "pageLanguage",
@@ -679,6 +696,16 @@ function rowsOf(cat: CatState, romId: number, game: CatGame | undefined, item: P
     case "play":
       // Seul cas où « Jouer » ouvre une liste : l'installation attend le choix de l'exécutable.
       return cat.progress[romId] ? [] : pendingExes(cat, romId).map((exe) => ({ id: `exe:${exe}`, label: exe }));
+    case "programs":
+      return otherPrograms(cat, romId).map((p) => ({ id: `run:${p.id}`, label: programName(p, cat.programs[romId]) }));
+    case "exe":
+      // Le chemin ; avec le nom si GOG lance deux fois le même programme.
+      return (cat.programs[romId] ?? []).map((p, _, all) => ({
+        id: `exe:${p.id}`,
+        label: all.filter((o) => o.exe === p.exe).length > 1 ? `${p.label} · ${p.exe}` : p.exe,
+        active: p.current,
+        badge: p.current ? ct("exeCurrent") : undefined,
+      }));
     case "install":
       return installRows(cat, romId);
     case "language":
@@ -721,7 +748,11 @@ function rowsOf(cat: CatState, romId: number, game: CatGame | undefined, item: P
 
 function activateRow(cat: CatState, romId: number, item: PageItem, row: string) {
   const d = fullDetails(cat, romId);
-  if (item === "play" && row.startsWith("exe:")) {
+  if (item === "programs") {
+    playSfx("launch");
+    return void askProgram(romId, row.slice(4)).then((ok) => ok && playGame(cat, romId));
+  }
+  if ((item === "play" || item === "exe") && row.startsWith("exe:")) {
     playSfx("confirm");
     return void chooseExecutable(romId, row.slice(4));
   }
@@ -897,6 +928,15 @@ function pageDetail(cat: CatState, romId: number, game: CatGame | undefined, ite
         </div>
       );
     }
+    case "programs":
+    case "exe":
+      return (
+        <NierGameDetail
+          art={false}
+          actions={<NierOptionList options={rowsOf(cat, romId, game, item)} selectedId={row} />}
+          description={ct(item === "exe" ? "exeDesc" : "programsDesc")}
+        />
+      );
     case "steam":
       return (
         <NierGameDetail
@@ -922,6 +962,10 @@ function groupBadge(cat: CatState, romId: number, id: string, parts: PageItem[])
     const d = fullDetails(cat, romId);
     const lang = cat.languages[romId]?.language;
     return [defaultOffer(d, offersOf(d))?.name ?? (d ? kindLabel(undefined, d) : ""), lang ? ct(lang === "fr" ? "langFr" : "langEn") : ""].filter(Boolean).join(", ");
+  }
+  if (id === "programs") {
+    const names = otherPrograms(cat, romId).map((p) => programName(p, cat.programs[romId]));
+    return names.length > 2 ? `${names[0]}, +${names.length - 1}` : names.join(", ");
   }
   if (id === "trophies") return trophyCounts().get(romId);
   if (id === "saves") return fullDetails(cat, romId)?.installed?.saves?.off ? ct("savesOff") : undefined;
