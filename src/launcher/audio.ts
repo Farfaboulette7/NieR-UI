@@ -253,6 +253,15 @@ function gameRunning(): boolean {
   }
 }
 
+/** Menu Steam ou accès rapide (bouton « … ») affiché. */
+function sideMenuOpen(): boolean {
+  try {
+    return !!(Router.WindowStore?.GamepadUIMainWindowInstance as any)?.MenuStore.IsAnySideMenuVisible();
+  } catch {
+    return false;
+  }
+}
+
 function syncMusic() {
   const playing = !!audio && !audio.paused;
   if (wanted()) {
@@ -337,7 +346,8 @@ export function useMusicPresence(rootRef: RefObject<HTMLElement | null>) {
       let visible = false;
       if (el && doc && view) {
         const hit = doc.elementFromPoint(view.innerWidth / 2, view.innerHeight / 2);
-        visible = !!hit && el.contains(hit);
+        // Une fenêtre (choix, texte à taper…) ou un menu latéral de Steam ne fait que couvrir l'écran : rien ne change.
+        visible = hit?.closest(".FullModalOverlay") || sideMenuOpen() ? present.has(me) : !!hit && el.contains(hit);
       }
       const changed = visible !== present.has(me);
       if (visible) present.add(me);
