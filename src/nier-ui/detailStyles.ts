@@ -67,9 +67,12 @@ export const NIER_DETAIL_CSS = `
 .nier-game-art[data-trophy][data-empty="true"] { height: 128px; }
 .nier-game-art[data-trophy="won"][data-empty="true"] {
   color: var(--nier-on-low);
-  background-color: var(--nier-low);
+  background-color: var(--rank, var(--nier-low));
 }
+.nier-game-art[data-trophy="won"][data-rank] { outline: 3px solid var(--rank); }
 .nier-game-art[data-trophy="won"] .nier-game-art-tag {
+  color: var(--nier-on-low);
+  background: var(--rank, var(--nier-low));
   display: flex;
   align-items: center;
   gap: 8px;
@@ -77,6 +80,35 @@ export const NIER_DETAIL_CSS = `
   letter-spacing: var(--nier-tracking);
   text-transform: none;
 }
+/* Image et texte côte à côte : les boutons restent à l'écran. */
+.nier-game-split {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  align-items: start;
+  gap: 22px;
+}
+.nier-game-split > .nier-game-art[data-trophy][data-compact] { height: 169px; } /* photo ou coupe : même hauteur */
+.nier-game-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nier-game-about {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.45;
+  white-space: pre-line;
+  color: var(--nier-text-dim);
+}
+.nier-game-answers { display: grid; }
+.nier-game-answers > p {
+  grid-area: 1 / 1;
+  color: var(--nier-text);
+}
+.nier-game-answers > [data-shown="false"] { visibility: hidden; }
 /* Coins de visée aux quatre angles */
 .nier-game-art::before {
   content: "";

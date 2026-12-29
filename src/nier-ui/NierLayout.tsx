@@ -11,7 +11,7 @@ import { NierBackdrop } from "./NierBackdrop";
 import { NierGlyph } from "./NierChrome";
 import { NierPage, type NierPageView } from "./NierPage";
 import { NIER_PAGE_CSS } from "./pageStyles";
-import { NierWonMark } from "./NierTrophy";
+import { NierMark, NierRank, type NierRowMark } from "./NierTrophy";
 import { NierGrid, type NierGridView } from "./NierGrid";
 
 // Aucune dépendance à Decky ici : ce module ne connaît que React.
@@ -22,11 +22,13 @@ export interface NierTab {
   label: string;
 }
 
-export interface NierMenuItem {
+export interface NierMenuItem extends NierRowMark {
   id: string;
   label: string;
   /** Texte court aligné à droite (compteur, statut...). */
   badge?: string;
+  /** Seconde ligne, sous le libellé (joueur). */
+  note?: string;
   /** Estompé (jeu non installé...). */
   muted?: boolean;
   /** L'étiquette `badge` demande une action (mise à jour), dans une grille. */
@@ -35,8 +37,6 @@ export interface NierMenuItem {
   trophies?: string;
   /** Dessin d'une tuile sans image. */
   icon?: ReactNode;
-  /** Trophée obtenu par le joueur : la coupe remplace le petit carré. */
-  won?: boolean;
   /** Sous-titre au-dessus de la ligne, qui ouvre une partie de la liste ; `sectionNote` : à sa droite. */
   section?: string;
   sectionNote?: string;
@@ -119,9 +119,13 @@ const MenuRow = memo(
           onFocus={() => onSelect(item.id)}
           onClick={() => onActivate(item.id)}
         >
-          {item.won ? <NierWonMark /> : <span className="nier-menu-item-mark" aria-hidden="true" />}
-          <span className="nier-menu-item-label">{item.label}</span>
+          {item.trophy || item.face ? <NierMark {...item} /> : <span className="nier-menu-item-mark" aria-hidden="true" />}
+          <span className="nier-menu-item-label">
+            {item.label}
+            {item.note && <span className="nier-menu-item-note">{item.note}</span>}
+          </span>
           {item.badge && <span className="nier-menu-item-badge">{item.badge}</span>}
+          {item.rank && <NierRank rank={item.rank} won={item.trophy === "won"} />}
         </button>
       </li>
     );
@@ -131,8 +135,12 @@ const MenuRow = memo(
     a.item.id === b.item.id &&
     a.item.label === b.item.label &&
     a.item.badge === b.item.badge &&
+    a.item.note === b.item.note &&
     a.item.muted === b.item.muted &&
-    a.item.won === b.item.won &&
+    a.item.trophy === b.item.trophy &&
+    a.item.rank === b.item.rank &&
+    a.item.face?.name === b.item.face?.name &&
+    a.item.face?.url === b.item.face?.url &&
     a.item.section === b.item.section &&
     a.item.sectionNote === b.item.sectionNote &&
     a.onSelect === b.onSelect &&

@@ -19,6 +19,11 @@ const LIGHT = `
   /* Texte atténué et texte d'alerte : --nier-mid et --nier-alert ne passent pas 4,5:1. */
   --nier-text-dim: #5a5749;
   --nier-alert-text: #8b3e2c;
+  /* Rangs des trophées : les couleurs de FarfaLauncher (nier.css). */
+  --nier-rank-c: #445a41;
+  --nier-rank-b: #37536b;
+  --nier-rank-a: #6d4a0c;
+  --nier-rank-s: #8c2440;
 
   --nier-high-trans: rgba(218, 212, 187, 0.8);
   --nier-low-trans: rgba(87, 84, 74, 0.6);
@@ -69,6 +74,10 @@ const DARK = `
   --nier-alert: #d9785f;
   --nier-text-dim: #b0ab95;
   --nier-alert-text: #e8937c;
+  --nier-rank-c: #9db892;
+  --nier-rank-b: #8fb4cf;
+  --nier-rank-a: #dcb15c;
+  --nier-rank-s: #e2677f;
 
   --nier-high-trans: rgba(42, 41, 35, 0.86);
   --nier-low-trans: rgba(205, 199, 174, 0.6);

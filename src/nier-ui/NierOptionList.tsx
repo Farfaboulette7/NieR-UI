@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import { NierCells } from "./NierMeter";
-import { NierWonMark } from "./NierTrophy";
+import { NierMark, NierRank, type NierRowMark } from "./NierTrophy";
 
-export interface NierOption {
+export interface NierOption extends NierRowMark {
   id: string;
   label: string;
   /** Texte court à droite (Oui / Non, durée...). */
@@ -11,8 +11,6 @@ export interface NierOption {
   meter?: number;
   /** Marqué d'un repère (morceau en cours de lecture...). */
   active?: boolean;
-  /** Trophée obtenu par le joueur. */
-  won?: boolean;
 }
 
 export interface NierOptionListProps {
@@ -42,10 +40,11 @@ export function NierOptionList({ options, selectedId, onSelect, onActivate }: Ni
             onMouseEnter={() => onSelect?.(o.id)}
             onClick={() => onActivate?.(o.id)}
           >
-            {o.won ? <NierWonMark /> : <span className="nier-option-mark" aria-hidden="true" />}
+            {o.trophy || o.face ? <NierMark {...o} /> : <span className="nier-option-mark" aria-hidden="true" />}
             <span className="nier-option-label">{o.label}</span>
             {o.meter != null && <NierCells value={o.meter} />}
             {o.badge && <span className="nier-option-badge">{o.badge}</span>}
+            {o.rank && <NierRank rank={o.rank} won={o.trophy === "won"} />}
           </button>
         </li>
       ))}

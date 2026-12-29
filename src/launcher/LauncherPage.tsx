@@ -305,9 +305,13 @@ export function LauncherPage() {
     switch (action) {
       case "up":
       case "down": {
-        // Zone de droite sans lignes (notes, profil) : elle défile.
-        if (panelDef.scroll) {
-          (catGame ? catDetailRef : listDetailRef).current?.scrollBy({ top: action === "up" ? -90 : 90, behavior: repeat ? "auto" : "smooth" });
+        const zone = (catGame ? catDetailRef : listDetailRef).current;
+        const at = rows.indexOf(panelRow);
+        // Ce qui reste à lire avant la première ligne, ou après la dernière.
+        const more = zone && (action === "up" ? at <= 0 && zone.scrollTop > 1 : at === rows.length - 1 && zone.scrollTop + zone.clientHeight < zone.scrollHeight - 1);
+        // Zone de droite sans lignes (notes, profil) : elle défile toujours.
+        if (panelDef.scroll || more) {
+          zone?.scrollBy({ top: action === "up" ? -90 : 90, behavior: repeat ? "auto" : "smooth" });
           return true;
         }
         const next = rows[stepIndex(Math.max(0, rows.indexOf(panelRow)), action === "up" ? -1 : 1, rows.length, !repeat)];

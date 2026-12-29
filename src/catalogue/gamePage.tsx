@@ -26,7 +26,7 @@ import {
   reviewsDetail,
 } from "./community";
 import { choices, remap, sourceOf } from "./remap";
-import { activateGameTrophy, gameTrophies, gameTrophiesDetail, gameTrophyRows, pick, trophyCounts } from "./trophies";
+import { activateGameTrophy, closeGameTrophy, gameTrophies, gameTrophiesDetail, gameTrophyInitial, gameTrophyRows, gameTrophyTitle, pick, trophyCounts } from "./trophies";
 import { activateScreenshotRow, screenshotRows, screenshotsDetail } from "./screenshots";
 import {
   achievementsOf,
@@ -778,7 +778,7 @@ function activateRow(cat: CatState, romId: number, item: PageItem, row: string) 
     if (row === "steam:shortcut") return void ensureShortcut(romId, true);
   }
   if (item === "controls") return void activateControl(romId, row);
-  if (item === "trophies") return activateGameTrophy(row);
+  if (item === "trophies") return activateGameTrophy(romId, row);
   if (item === "screenshots") return activateScreenshotRow(romId, d?.game?.name ?? "", row);
   if (item === "reviews") return activateReviewRow(romId, row);
   if (item === "report") return activateReportRow(romId, d?.game?.name ?? "", row);
@@ -1008,25 +1008,27 @@ export function gamePageView(cat: CatState, romId: number, game: CatGame | undef
     const siblings = GROUPS.find((g) => g.parts.includes(part))?.parts.filter((p) => available.has(p)) ?? [part];
     const at = siblings.indexOf(part);
     const rows = rowsOf(cat, romId, game, part);
+    const title = (part === "trophies" && gameTrophyTitle(romId)) || partLabel(part);
     const offer = part === "install" ? defaultOffer(d, offersOf(d)) : undefined;
     return {
       ...common,
-      menuTitle: siblings.length > 1 ? "" : partLabel(part),
+      menuTitle: siblings.length > 1 ? "" : title,
       sub:
         siblings.length > 1
           ? { labels: siblings.map(partLabel), active: at, step: (delta) => setOpenPart(romId, siblings[(at + delta + siblings.length) % siblings.length]) }
           : undefined,
       items: [{ id: part, label: partLabel(part) }],
       page: { ...page, open: true },
-      leave: () => setOpenPart(romId, null),
-      detail: (_, row) => ({ title: partLabel(part), content: pageDetail(cat, romId, game, part, row) }),
+      // Trophée ouvert : B revient d'abord à la liste.
+      leave: () => void ((part === "trophies" && closeGameTrophy(romId)) || setOpenPart(romId, null)),
+      detail: (_, row) => ({ title, content: pageDetail(cat, romId, game, part, row) }),
       activate: () => {},
       panel: () =>
         rows.length
           ? ({
               rows: rows.map((r) => r.id),
               // Installation : le curseur arrive sur ce que « Jouer » lance (ou ce qui est conseillé).
-              initial: offer && offerRow(offer),
+              initial: part === "trophies" ? gameTrophyInitial(romId) : offer && offerRow(offer),
               activate: (row) => activateRow(cat, romId, part, row),
               browseOnly: part === "achievements",
               // Avis : ← → change la note, la difficulté, ou « terminé à ».

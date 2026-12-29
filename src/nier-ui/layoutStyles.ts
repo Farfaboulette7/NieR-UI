@@ -272,22 +272,59 @@ export const NIER_LAYOUT_CSS = `
   text-overflow: ellipsis;
 }
 .nier-menu-section > span + span { flex: none; }
-/* Trophée obtenu : la coupe dans un bloc d'encre, sur toute la hauteur de la ligne (inversé sous le curseur). */
-.nier-won-mark {
+/* Couleur d'un rang ; sans rang, l'encre. */
+[data-rank="C"] { --rank: var(--nier-rank-c); }
+[data-rank="B"] { --rank: var(--nier-rank-b); }
+[data-rank="A"] { --rank: var(--nier-rank-a); }
+[data-rank="S"] { --rank: var(--nier-rank-s); }
+/* Coupe ou photo de joueur, sur toute la hauteur de la ligne. Trophée obtenu : un bloc de couleur (inversé sous le curseur). */
+.nier-row-mark {
   flex: none;
   align-self: stretch;
   display: grid;
   place-items: center;
   width: 54px;
   margin-left: -18px;
-  color: var(--nier-on-low);
-  background-color: var(--nier-low);
+  overflow: hidden;
   transition: color var(--nier-fast) linear, background-color var(--nier-fast) linear;
 }
-.nier-option .nier-won-mark { width: 50px; margin-left: -16px; }
-.nier-menu-item[aria-selected="true"] .nier-won-mark,
-.nier-option[data-selected="true"] .nier-won-mark {
-  color: var(--nier-low);
+.nier-option .nier-row-mark { width: 50px; margin-left: -16px; }
+.nier-row-mark > img { width: 100%; height: 54px; object-fit: cover; }
+.nier-option .nier-row-mark > img { height: 50px; }
+.nier-row-mark[data-trophy="won"] {
+  color: var(--nier-on-low);
+  background-color: var(--rank, var(--nier-low));
+}
+.nier-menu-item[aria-selected="true"] .nier-row-mark[data-trophy="won"],
+.nier-option[data-selected="true"] .nier-row-mark[data-trophy="won"] {
+  color: var(--rank, var(--nier-low));
+  background-color: var(--nier-high);
+}
+/* Rang : la lettre dans son carré, en couleur une fois le trophée obtenu. */
+.nier-rank {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.nier-rank-letter {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-size: 18px;
+  line-height: 1;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.nier-rank[data-rank] { color: var(--rank); }
+.nier-rank[data-rank] .nier-rank-letter {
+  color: var(--nier-on-low);
+  background-color: var(--rank);
+  box-shadow: none;
+}
+.nier-menu-item[aria-selected="true"] .nier-rank[data-rank] .nier-rank-letter,
+.nier-option[data-selected="true"] .nier-rank[data-rank] .nier-rank-letter {
+  color: var(--rank);
   background-color: var(--nier-high);
 }
 .nier-menu-item-label {
@@ -296,6 +333,13 @@ export const NIER_LAYOUT_CSS = `
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.nier-menu-item-note {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 16px;
+  line-height: 1.2;
 }
 .nier-menu-item-badge {
   flex: none;

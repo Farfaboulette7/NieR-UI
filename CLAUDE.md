@@ -63,8 +63,8 @@ depuis le bouton du panneau d'accès rapide.
   `~/homebrew/data/NieRDeck/bin/`.
 - `src/catalogue/trophies.tsx` : onglet Trophées, cinq parties (`SUBS`), les mêmes que sur le launcher : liste à sous-titres (`section`), joueurs à ouvrir dans « Chez les autres » (`openPlayer`), demande avec capture,
   proposition (`promptText`, trophée pas fini repris), validation, archivage, aide courte. Commandes
-  `trophees` et `trophee-…` du moteur : **moteur 1.5.2 ou plus**, donc publier le launcher avant. Pas de
-  recadrage ni d'écran Admin sur le Deck. Trophée obtenu : `won` (coupe de `NierTrophy.tsx`, reprise du launcher). Fonctionnement : `docs/trophees.md` de FarfaLauncher.
+  `trophees` et `trophee-…` du moteur : **moteur 1.5.2 ou plus** (1.5.6 pour envoyer un rang), donc publier le launcher avant. Pas de
+  recadrage ni d'écran Admin sur le Deck. Coupe pleine ou en tirets, lettre du rang et photo d'un joueur devant une ligne : `NierMark` et `NierRank` (`NierTrophy.tsx`) ; couleurs `--nier-rank-*` de `tokens.ts`, les mêmes que sur le launcher, seulement une fois le trophée obtenu. X : trier et filtrer (`chooseSort`). Fonctionnement : `docs/trophees.md` de FarfaLauncher.
   `trophyCounts` : compteur « obtenus/total » des jaquettes et du bouton Trophées de la page d'un jeu.
 - Page Contrôles (`gamePage.tsx`, `remap.ts`) : boutons et raccourcis de tous les émulateurs (menu L4,
   accéléré L5, états de Dolphin sans bouton par défaut). Le moteur lit ces raccourcis sur la manette
