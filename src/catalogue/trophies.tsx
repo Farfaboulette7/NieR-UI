@@ -1,7 +1,7 @@
 // Onglet Trophées (TrophiesTab.tsx du launcher) : les défis des joueurs, avec la photo du moment.
 // Rien à voir avec les succès RetroAchievements (page « Succès »). Demander une validation se fait
 // sans clavier : étape, puis capture. Le recadrage de la photo et la gestion se font sur PC.
-import { callable, FileSelectionType, openFilePicker, toaster } from "@decky/api";
+import { callable, toaster } from "@decky/api";
 import { DialogButton, Focusable, ModalRoot, NavEntryPositionPreferences, Navigation, showModal } from "@decky/ui";
 import type { ReactNode } from "react";
 import { NierGameDetail, NierOptionList, NierRank, NierTrophy, type NierField, type NierMenuItem, type NierOption, type NierRankId } from "../nier-ui";
@@ -15,6 +15,8 @@ import { formatDate, imageUrl, notifyCatalogue, onRefresh, useCatalogue, type Ca
 
 const call = callable<[args: (string | number)[]], CliResult<any>>("catalogue_call");
 const callText = callable<[args: (string | number)[], text: string], CliResult<any>>("catalogue_call_text");
+/** Vidéos du dossier de NieRDeck ; ses enregistrements Steam y arrivent seuls (catalogue.py). */
+const listVideos = callable<[], { videos: { path: string; name: string; size: number; rom: number | null; url: string | null }[]; preparing: number; full: boolean; failed: number }>("catalogue_videos");
 const errorText = (r: CliResult<unknown>) => r.message || r.error || "?";
 
 interface Shot {
@@ -454,7 +456,7 @@ export function pick<T>(title: string, options: { label: string; value: T; url?:
 /** Miniature d'une capture dans la fenêtre de choix (hors de l'arbre de NieRDeck). */
 function Picture({ url, height }: { url: string; height: number }) {
   useCatalogue();
-  const src = imageUrl(url);
+  const src = url.startsWith("http://127.0.0.1:") ? url : imageUrl(url);
   return src ? <img src={src} alt="" style={{ display: "block", maxWidth: "100%", maxHeight: height, margin: "0 auto 6px" }} /> : null;
 }
 
@@ -467,22 +469,28 @@ async function showPhoto(title: string, url: string | null, videos: { label: str
   if (id) watch(id);
 }
 
-const VIDEO_FILES = ["mp4", "mkv", "webm", "mov", "m4v", "avi", "wmv", "flv"];
-
 /** Vidéo facultative d'une demande. `undefined` : demande annulée. */
-async function pickVideo(v: View): Promise<string | null | undefined> {
+async function pickVideo(v: View, rom: number): Promise<string | null | undefined> {
   if (!v.data?.videos) return null;
-  const add = await pick(ct("trVideoAsk"), [{ label: ct("trVideoNo"), value: false, focused: true }, { label: ct("trVideoYes"), value: true }], true, ct("trVideoNote"));
-  if (!add) return add === null ? undefined : null;
-  // Fermé sans choisir : on s'arrête là, rien n'est envoyé sans la vidéo voulue.
-  return openFilePicker(FileSelectionType.FILE, "/home/deck", true, true, undefined, VIDEO_FILES).then((f) => f.realpath || f.path, () => undefined);
+  const { videos, preparing, full, failed } = await listVideos();
+  const note = [
+    ct(videos.length ? "trVideoNote" : "trVideoNone"),
+    preparing ? ct("trVideoPreparing") : "",
+    full ? ct("trVideoFull") : "",
+    failed ? ct("trVideoFailed") : "",
+  ].filter(Boolean);
+  // Celles de ce jeu d'abord. shortcut: les 20 premières, à paginer si un joueur en cherche une plus ancienne.
+  const sorted = [...videos.filter((x) => x.rom === rom), ...videos.filter((x) => x.rom !== rom)].slice(0, 20);
+  const options = sorted.map((x) => ({ label: `${x.name} (${Math.max(1, Math.round(x.size / 1e6))} ${ct("megabytes")})`, value: x.path, url: x.url ?? undefined }));
+  const path = await pick(ct("trVideoAsk"), [{ label: ct("trVideoNo"), value: "", focused: true }, ...options], true, note.join("\n"));
+  return path === null ? undefined : path || null;
 }
 
 /** Dit si c'est parti, gardé pour plus tard (`kept`) ou refusé. */
 const told = (title: string, kept?: { error: string | null }) => toaster.toast({ title, body: kept?.error ? ct("error", { error: kept.error }) : ct(kept ? "trKept" : "trSent") });
 
 async function send(v: View, t: Trophy, step: string, shot: Shot) {
-  const video = await pickVideo(v);
+  const video = await pickVideo(v, t.rom);
   if (video === undefined) return;
   const date = Math.floor(new Date(shot.date).getTime() / 1000);
   const steps = [{ step, shot: shot.id, file: shot.id ? null : shot.file, video, date, comment: "" }];

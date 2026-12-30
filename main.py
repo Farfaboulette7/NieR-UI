@@ -249,6 +249,10 @@ class Plugin:
         await _ensure_server()
         return await _catalogue.avatar(user_id)
 
+    async def catalogue_videos(self):
+        await _ensure_server()
+        return _catalogue.videos()
+
     async def catalogue_launcher_notes(self, current: str):
         """Notes des dernières versions du launcher (onglet « Nouvelles versions »)."""
         try:
@@ -326,6 +330,7 @@ class Plugin:
             while True:
                 try:
                     await _catalogue.pump()
+                    _catalogue.pump_recordings()
                     _catalogue.pump_videos()
                 except Exception as e:
                     decky.logger.warning(f"file des téléchargements : {e}")
@@ -336,6 +341,7 @@ class Plugin:
         task = getattr(self, "_queue_task", None)
         if task is not None:
             task.cancel()
+        _catalogue.stop_recordings()
         _catalogue.stop_videos()
         stop_watch()
         if _media.server is not None:

@@ -11,6 +11,8 @@
 
 import asyncio
 import base64
+import contextlib
+import glob
 import hashlib
 import html
 import re
@@ -40,6 +42,12 @@ TIMEOUT = 180
 MANUAL_PAGES_KEPT = 300
 # Longueur maximale d'une ligne JSON du moteur (une fiche de jeu PC peut peser plusieurs Mo).
 LINE_LIMIT = 64 * 1024 * 1024
+# Vidéos que le moteur accepte pour un trophée (videos.rs de FarfaLauncher).
+VIDEO_FILES = (".mp4", ".mkv", ".webm", ".mov", ".m4v", ".avi", ".wmv", ".flv")
+# Place à laisser libre sur le disque en préparant une vidéo.
+VIDEO_MARGIN = 2 * 1024**3
+# Steam garde l'image et le son à part, en morceaux de 3 s : ffmpeg les réunit sans rien réencoder.
+JOIN = 'exec nice -n 19 ffmpeg -v error -nostdin -y -i <(cat init-stream0.m4s chunk-stream0-*.m4s) -i <(cat init-stream1.m4s chunk-stream1-*.m4s) -map 0:v -map 1:a -c copy -f mp4 "$1"'
 
 
 def cli_path() -> str:
@@ -54,6 +62,19 @@ def _env() -> dict:
     env.pop("LD_LIBRARY_PATH", None)
     env.pop("LD_PRELOAD", None)
     return env
+
+
+def videos_dir() -> str:
+    """Le seul dossier où NieRDeck propose des vidéos : ses enregistrements Steam y arrivent en mp4."""
+    return os.path.join(decky.DECKY_USER_HOME, "Videos", "NieRDeck")
+
+
+def _folder_size(folder: str) -> int:
+    return sum(e.stat().st_size for e in os.scandir(folder) if e.is_file())
+
+
+def _recordings_path() -> str:
+    return os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "enregistrements.json")
 
 
 def _shortcuts_path() -> str:
@@ -172,6 +193,11 @@ class Catalogue:
         # Envoi des vidéos de trophées : processus, et heure du prochain essai.
         self._video_proc = None
         self._video_at = 0.0
+        # Préparation des enregistrements Steam : tâche, ffmpeg, et ceux qui ont échoué (réessayés
+        # au prochain démarrage).
+        self._recording_job = None
+        self._recording_proc = None
+        self._recording_failed: set = set()
         # Livret → forme de ses pages (lue une fois par pdfinfo).
         self._pdf_shapes: dict = {}
         # (jeu, n° du livret) → réponse de `livret` (chemin du PDF en cache).
@@ -310,6 +336,105 @@ class Catalogue:
         """NieRDeck se ferme : sans lui, l'envoi ne s'arrêterait plus pour une partie."""
         if self._video_proc is not None and self._video_proc.returncode is None:
             self._video_proc.terminate()
+
+    # ───── enregistrements de Steam (STEAM + A) → vidéos prêtes à envoyer ─────
+    def _recordings(self) -> dict:
+        """Enregistrements déjà préparés : nom chez Steam → { file, rom }. Une vidéo effacée par le
+        joueur y reste, pour ne pas revenir."""
+        try:
+            with open(_recordings_path(), encoding="utf-8") as f:
+                data = json.load(f)
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _new_recordings(self) -> list:
+        """Enregistrements à préparer, seulement ceux des jeux de NieRDeck : (nom, dossier, jeu RomM)."""
+        root = os.path.join(decky.DECKY_USER_HOME, ".local", "share", "Steam", "userdata")
+        roms = {appid: int(rom) for rom, appid in self.shortcuts().items()}
+        done = self._recordings()
+        found = []
+        for folder in sorted(glob.glob(os.path.join(glob.escape(root), "*", "gamerecordings", "clips", "clip_*", "video", "*"))):
+            # « fg_<jeu>_<date>_<heure> » ; un enregistrement coupé par une mise en veille en a plusieurs.
+            m = re.fullmatch(r"[a-z]+_(\d+)_\d{8}_\d{6}", os.path.basename(folder))
+            rom = roms.get(int(m.group(1)) >> 32) if m else None
+            key = "/".join(folder.split(os.sep)[-3::2])
+            if rom is not None and key not in done and key not in self._recording_failed:
+                found.append((key, folder, rom))
+        return found
+
+    def pump_recordings(self):
+        """Prépare les enregistrements finis, hors partie."""
+        if self._recording_job is not None and not self._recording_job.done():
+            return
+        if _engines("jouer"):
+            return
+        os.makedirs(videos_dir(), exist_ok=True)
+        # Sans la place, réessayé plus tard ; la liste le dit.
+        todo = [r for r in self._new_recordings() if shutil.disk_usage(videos_dir()).free > _folder_size(r[1]) + VIDEO_MARGIN]
+        if todo:
+            self._recording_job = asyncio.get_running_loop().create_task(self._prepare(todo))
+
+    def stop_recordings(self):
+        if self._recording_job is not None:
+            self._recording_job.cancel()
+        if self._recording_proc is not None and self._recording_proc.returncode is None:
+            self._recording_proc.kill()
+
+    async def _prepare(self, todo: list):
+        names = {g.get("romId"): g.get("name") for g in ((await run(["installes", "--resumes"], timeout=60)).get("data") or {}).get("games") or []}
+        for key, folder, rom in todo:
+            at = os.path.getmtime(folder)
+            title = re.sub(r"\s+", " ", re.sub(r'[/\\:*?"<>|\x00-\x1f]', " ", names.get(rom) or "Partie")).strip(" .")[:80]
+            base = f"{title} {time.strftime('%Y-%m-%d %Hh%M', time.localtime(at))}"
+            name, n = f"{base}.mp4", 2
+            while os.path.exists(os.path.join(videos_dir(), name)):
+                name, n = f"{base} ({n}).mp4", n + 1
+            part = os.path.join(videos_dir(), ".preparation.part")
+            try:
+                self._recording_proc = proc = await asyncio.create_subprocess_exec(
+                    "bash", "-c", JOIN, "bash", part, cwd=folder, env=_env(),
+                    stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+                errors = (await proc.communicate())[1].decode("utf-8", "replace").strip()
+                # Un morceau illisible n'arrête pas ffmpeg : la taille le montre.
+                if proc.returncode != 0 or os.path.getsize(part) < _folder_size(folder) * 0.95:
+                    raise OSError(errors[-300:] or f"code {proc.returncode}")
+                os.utime(part, (at, at))
+                os.replace(part, os.path.join(videos_dir(), name))
+            except OSError as e:
+                decky.logger.error(f"enregistrement {key} non préparé : {e}")
+                self._recording_failed.add(key)
+                with contextlib.suppress(OSError):
+                    os.remove(part)
+                continue
+            self._note_recording(key, name, rom, os.path.join(folder, "..", "..", "thumbnail.jpg"))
+
+    def _note_recording(self, key: str, name: str, rom: int, picture: str):
+        with contextlib.suppress(OSError):
+            os.makedirs(os.path.join(videos_dir(), ".images"), exist_ok=True)
+            shutil.copyfile(picture, os.path.join(videos_dir(), ".images", name + ".jpg"))
+        data = {**self._recordings(), key: {"file": name, "rom": rom}}
+        tmp = _recordings_path() + ".tmp"
+        os.makedirs(os.path.dirname(tmp), exist_ok=True)
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, _recordings_path())
+
+    def videos(self) -> dict:
+        """Vidéos du dossier, la plus récente d'abord, et ce qui n'y est pas encore."""
+        self.pump_recordings()
+        roms = {r.get("file"): r.get("rom") for r in self._recordings().values()}
+        found = []
+        with contextlib.suppress(OSError):
+            for e in os.scandir(videos_dir()):
+                if e.name.startswith(".") or not e.name.lower().endswith(VIDEO_FILES) or not e.is_file():
+                    continue
+                picture = os.path.join(videos_dir(), ".images", e.name + ".jpg")
+                found.append({"path": e.path, "name": os.path.splitext(e.name)[0], "at": e.stat().st_mtime, "size": e.stat().st_size,
+                              "rom": roms.get(e.name), "url": self._register_file(picture) if os.path.isfile(picture) else None})
+        busy = bool(_engines("jouer")) or self._recording_job is not None and not self._recording_job.done()
+        waiting = len(self._new_recordings())
+        return {"videos": sorted(found, key=lambda v: -v["at"]), "preparing": waiting if busy else 0, "full": waiting > 0 and not busy, "failed": len(self._recording_failed)}
 
     def pump_videos(self):
         """Envoie les vidéos des trophées à part (des heures parfois) ; en pause pendant une partie.

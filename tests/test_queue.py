@@ -17,6 +17,7 @@ async def fake_run(args, **kw):
     return {}
 c.run = fake_run
 gate = {"pause": True}
+async def names(args, **kw): return {"data": {"games": [{"romId": 10533, "name": "Pokémon: Rouge/2"}]}}
 async def main():
     cat = c.Catalogue(lambda *a: None)
     # 1) pause puis reprise pendant l'arrêt : le jeu doit repartir
@@ -68,5 +69,32 @@ async def main():
     games.clear(); cat.pump_videos(); await asyncio.sleep(0.03); assert len(procs) == 2
     procs[1].returncode = 0; await asyncio.sleep(0.03)
     cat.pump_videos(); await asyncio.sleep(0.03); assert len(procs) == 2, "attend avant de réessayer"
+    # 5) enregistrements Steam : en mp4 dans le dossier fixe, une seule fois, seulement nos jeux
+    import subprocess
+    if not c.shutil.which("ffmpeg"):
+        return print("OK, sans les enregistrements : ffmpeg absent")
+    c.run = names; cat._register_file = lambda path: "http://" + path
+    def record(gameid, clip):
+        d = os.path.join(decky.DECKY_USER_HOME, ".local/share/Steam/userdata/1/gamerecordings/clips", clip, "video", f"fg_{gameid}_20261230_141911")
+        os.makedirs(d); open(os.path.join(d, "..", "..", "thumbnail.jpg"), "wb").write(b"jpg")
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x200:duration=7", "-f", "lavfi", "-i", "sine=duration=7", "-map", "0:v", "-map", "1:a",
+                        "-c:a", "aac", "-f", "dash", "-seg_duration", "3", "session.mpd"], cwd=d, check=True)
+        return d
+    cat.set_shortcut(10533, 4097638569)
+    first = record(4097638569 << 32 | 0x02000000, "clip_a"); record(620 << 32, "clip_steam")
+    games[5] = 1; cat.pump_recordings(); assert cat._recording_job is None, "pendant une partie"
+    waits = cat.videos(); assert waits["preparing"] == 1 and not waits["full"], waits
+    games.clear(); margin, c.VIDEO_MARGIN = c.VIDEO_MARGIN, 2**60
+    waits = cat.videos(); assert waits["full"] and cat._recording_job is None, "disque plein"
+    c.VIDEO_MARGIN = margin; assert cat.videos()["preparing"] == 1
+    await cat._recording_job
+    seen = cat.videos(); video = seen["videos"][0]
+    assert len(seen["videos"]) == 1 and video["rom"] == 10533 and video["name"].startswith("Pokémon Rouge 2") and video["url"] and not seen["preparing"], seen
+    kinds = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,duration", "-of", "csv=p=0", video["path"]], capture_output=True, text=True).stdout.split()
+    assert [k.split(",")[0] for k in kinds] == ["video", "audio"] and all(float(k.split(",")[1]) > 6.9 for k in kinds), kinds
+    os.remove(video["path"]); cat.pump_recordings(); assert not cat.videos()["videos"], "effacée : ne revient pas"
+    broken = record(4097638569 << 32, "clip_b"); os.truncate(os.path.join(broken, "init-stream0.m4s"), 0)
+    cat.pump_recordings(); await cat._recording_job
+    left = cat.videos(); assert left["failed"] == 1 and not left["videos"] and not left["full"] and os.path.exists(first), left
     print("OK")
 asyncio.run(main())
