@@ -1,20 +1,20 @@
-// Screenshots d'un jeu (ScreenshotsTab.tsx du launcher) : la galerie commune des joueurs, gardée
-// par RomM. Sur le Deck, une capture se prend avec STEAM + R1 : le moteur la range et l'envoie à
-// la fin de la partie. On peut aussi importer une image et supprimer les siennes.
+// Screenshots d'un jeu (ScreenshotsTab.tsx du launcher) : celles du joueur, gardées sur ce Deck, et
+// celles des trophées, gardées par RomM. Une capture se prend avec STEAM + R1 : le moteur la range à
+// la fin de la partie, et ne l'envoie que pour un trophée. On peut aussi importer une image et supprimer les siennes.
 import { callable, FileSelectionType, openFilePicker, toaster } from "@decky/api";
 import { ConfirmModal, showModal } from "@decky/ui";
 import type { ReactNode } from "react";
 import { NierGameDetail, NierOptionList, type NierOption } from "../nier-ui";
 import { playSfx } from "../launcher/audio";
 import { ct } from "./i18n";
-import { proposable, propose } from "./trophies";
+import { proposable, propose, shotWaiting } from "./trophies";
 import { clearCache, formatDate, imageState, notifyCatalogue, onRefresh, type CliResult } from "./store";
 
 const call = callable<[args: (string | number)[]], CliResult<any>>("catalogue_call");
 const PER_PAGE = 12;
 
 interface Shot {
-  /** Identifiant RomM ; `null` : en attente d'envoi. */
+  /** Identifiant RomM ; `null` : gardée sur ce Deck (`file`). */
   id: number | null;
   file: string | null;
   url: string;
@@ -70,9 +70,9 @@ export function screenshotRows(romId: number): NierOption[] {
   if (!g) return typeof galleries[romId] === "object" ? [{ id: "retry", label: ct("scrRetry") }] : [];
   const { pages, page, list } = shown(g);
   const rows: NierOption[] = [
-    { id: "import", label: g.busy ? ct("sending") : ct("scrImport") },
+    { id: "import", label: g.busy ? ct("loading") : ct("scrImport") },
     { id: "mine", label: ct("scrMine"), badge: ct(g.mine ? "yes" : "no") },
-    ...list.map((s) => ({ id: keyOf(s), label: s.mine ? ct("youName") : (s.username ?? ct("aPlayer")), badge: s.file ? ct("scrWaiting") : formatDate(s.date) })),
+    ...list.map((s) => ({ id: keyOf(s), label: s.mine ? ct("youName") : (s.username ?? ct("aPlayer")), badge: s.file ? ct(shotWaiting(s.file) ? "scrWaiting" : "scrLocal", { date: formatDate(s.date) }) : formatDate(s.date) })),
   ];
   if (page > 0) rows.push({ id: "newer", label: ct("scrNewer") });
   if (page < pages - 1) rows.push({ id: "older", label: ct("scrOlder"), badge: `${page + 1}/${pages}` });
@@ -153,7 +153,7 @@ export function activateScreenshotRow(romId: number, name: string, row: string) 
       strMiddleButtonText={canPropose ? ct("trPropose") : undefined}
       onMiddleButton={canPropose ? () => void propose(romId, shot) : undefined}
     >
-      {ct(canPropose ? "scrMineBody" : "scrDeleteBody")}
+      {[canPropose && shot.file ? ct("scrProposeBody") : "", ct(shot.file ? "scrDeleteLocal" : "scrDeleteBody")].filter(Boolean).join(" ")}
     </ConfirmModal>,
   );
 }

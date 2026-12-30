@@ -457,6 +457,9 @@ async function ask(v: View, t: Trophy) {
 }
 
 /** Trophées pour lesquels une capture de ce jeu peut être proposée. */
+/** Capture d'une demande pas encore partie. */
+export const shotWaiting = (file: string) => !!viewData()?.waiting.some((w) => !w.error && w.steps.some((s) => s.file === file));
+
 export function proposable(romId: number): boolean {
   const v = fresh();
   return !!v?.data?.trophies.some((t) => t.rom === romId && openSteps(v, t).length > 0);
