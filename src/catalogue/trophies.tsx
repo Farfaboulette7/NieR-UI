@@ -1,11 +1,11 @@
 // Onglet Trophées (TrophiesTab.tsx du launcher) : les défis des joueurs, avec la photo du moment.
 // Rien à voir avec les succès RetroAchievements (page « Succès »). Demander une validation se fait
-// sans clavier : étape, puis capture. Le recadrage de la photo et la gestion se font sur PC.
+// sans clavier, avec une capture. Le recadrage de la photo et la gestion se font sur PC.
 import { callable, toaster } from "@decky/api";
 import { DialogButton, Focusable, ModalRoot, NavEntryPositionPreferences, Navigation, showModal } from "@decky/ui";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NierGameDetail, NierOptionList, NierRank, NierTrophy, type NierField, type NierMenuItem, type NierOption, type NierRankId } from "../nier-ui";
-import { playSfx } from "../launcher/audio";
+import { muteForVideo, playSfx } from "../launcher/audio";
 import type { TabView } from "../launcher/tabView";
 import { locale } from "../launcher/i18n";
 import { ct, type CatKey } from "./i18n";
@@ -65,11 +65,10 @@ interface Obtained {
   trophy: string;
   account: number;
   at: number;
-  display: { step: string } | null;
   steps: { step: string; at: number; shot: number | null; video?: string }[];
 }
 
-/** Trophée proposé, ou modification d'un des siens (`trophy`). Une seule étape sans texte : pas d'étapes. */
+/** Trophée proposé, ou modification d'un des siens (`trophy`). `steps` : toujours un seul élément, sans texte ; son `id` porte les validations. */
 interface Draft {
   id: string;
   trophy: string | null;
@@ -92,7 +91,7 @@ interface Proposal extends Draft {
   decidedAt?: number;
 }
 
-/** Demande d'un joueur sur un trophée. `at` : date de l'étape déjà validée (nouvelle photo). */
+/** Demande d'un joueur sur un trophée. `at` : date de la réussite déjà validée (nouvelle photo). */
 interface Review {
   trophy: string;
   account: number;
@@ -123,7 +122,6 @@ interface View {
     created: string[];
     toReview: Review[];
     reviewed: { at: number; by: number; account: number; trophy: string; action: string; message: string }[];
-    lost: { at: number; trophy: string }[];
     proposals?: Proposal[];
   } | null;
   offline: boolean;
@@ -147,7 +145,7 @@ const viewData = () => (view && typeof view === "object" && "waiting" in view ? 
 function receive(r: CliResult<any>) {
   if (r.data) {
     const v = r.data as View;
-    view = { ...v, waitingProposals: v.waitingProposals ?? [], data: v.data && { ...{ admin: false, created: [], toReview: [], reviewed: [], lost: [] }, ...v.data } };
+    view = { ...v, waitingProposals: v.waitingProposals ?? [], data: v.data && { ...{ admin: false, created: [], toReview: [], reviewed: [] }, ...v.data } };
     announce(view);
   } else if (!viewData()) view = { error: errorText(r) };
   notifyCatalogue();
@@ -192,12 +190,12 @@ const SEEN_KEY = "nierdeck-trophies-seen";
 /** Notification pour ce qui est arrivé depuis la dernière fois (par compte). */
 function announce(v: View) {
   if (!v.data) return;
-  const { mine, trophies, lost, proposals = [], me } = v.data;
+  const { mine, trophies, proposals = [], me } = v.data;
   const key = `${SEEN_KEY}|${v.server}|${me}`;
   const stored = localStorage.getItem(key);
   const at = (s: StepState) => Math.max(s.valid?.decidedAt ?? 0, s.refused?.decidedAt ?? 0);
   const steps = Object.values(mine).flatMap((p) => Object.values(p.steps).map(at));
-  const last = Math.max(0, ...steps, ...proposals.map((p) => p.decidedAt ?? 0), ...lost.map((l) => l.at), ...reviewsOf(v).map((r) => r.sentAt));
+  const last = Math.max(0, ...steps, ...proposals.map((p) => p.decidedAt ?? 0), ...reviewsOf(v).map((r) => r.sentAt));
   localStorage.setItem(key, String(Math.max(last, Number(stored ?? 0))));
   // Première fois sur ce Deck : ce qui est déjà arrivé n'est pas une nouvelle.
   if (stored === null) return;
@@ -209,8 +207,7 @@ function announce(v: View) {
   for (const t of trophies) {
     const p = mine[t.id];
     const news = Object.values(p?.steps ?? {}).filter((s) => at(s) > seen);
-    if (news.length) tell(t.title, p.obtained && p.obtained.since > seen ? ct("trWon") : news.some((s) => s.refused) ? ct("trRefusedToast") : ct("trStepValid"));
-    if (lost.some((l) => l.trophy === t.id && l.at > seen)) tell(t.title, ct("trLost"));
+    if (news.length) tell(t.title, p.obtained && p.obtained.since > seen ? ct("trWon") : news.some((s) => s.refused) ? ct("trRefusedToast") : ct("trPhotoValid"));
   }
   for (const p of proposals) {
     if (p.status === "pending" || (p.decidedAt ?? 0) <= seen || p.by === me) continue;
@@ -258,8 +255,6 @@ const shotUrl = (v: View, shot: number | null | undefined) => (shot ? `${v.serve
 const nameOf = (v: View, id: number) => v.data?.players.find((p) => p.id === id)?.username ?? ct("aPlayer");
 const faceOf = (v: View, id: number) => ({ name: nameOf(v, id), url: avatarOf(id, !!v.data?.players.find((p) => p.id === id)?.avatar) });
 const trophyOf = (v: View, id: string) => v.data?.trophies.find((t) => t.id === id);
-/** Nom d'une étape ; vide pour un trophée d'une seule étape. */
-const stepName = (t: Trophy, step: string) => (t.steps.length > 1 ? (t.steps.find((s) => s.id === step)?.text ?? ct("trGone")) : "");
 /** Demandes qui attendent la réponse de ce compte sur ses créations. */
 const reviewsOf = (v: View) => (v.data?.toReview ?? []).filter((r) => v.data!.created.includes(r.trophy) && trophyOf(v, r.trophy));
 /** Les mêmes, pour la pastille de l'onglet ; les relit de temps en temps, même onglet fermé. */
@@ -269,13 +264,14 @@ export function trophiesToReview(): number {
 }
 const day = (secs: number) => new Date(secs * 1000).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" });
 
-interface MyStep extends StepState {
+interface MyState extends StepState {
   file?: string | null;
   error?: string | null;
 }
 
 /** Où en est le joueur ; une demande pas encore reçue par le serveur compte comme en attente. */
-function myStep(v: View, t: Trophy, step: string): MyStep {
+function myState(v: View, t: Trophy): MyState {
+  const step = t.steps[0].id;
   const known = v.data?.mine[t.id]?.steps[step] ?? {};
   for (const w of v.waiting) {
     const s = w.trophy === t.id && w.steps.find((x) => x.step === step);
@@ -284,18 +280,14 @@ function myStep(v: View, t: Trophy, step: string): MyStep {
   return known;
 }
 
-const openSteps = (v: View, t: Trophy) => (t.archived ? [] : t.steps.filter((s) => !myStep(v, t, s.id).valid));
+const canRequest = (v: View, t: Trophy) => !t.archived && !myState(v, t).valid;
 
 const won = (v: View, t: Trophy) => !!v.data?.mine[t.id]?.obtained;
 
 function badgeOf(v: View, t: Trophy): string | undefined {
   if (won(v, t)) return ct("trHave");
-  const steps = t.steps.map((s) => myStep(v, t, s.id));
-  if (steps.some((s) => s.error)) return ct("trNotSent");
-  if (steps.some((s) => s.refused)) return ct("trRefused");
-  if (steps.some((s) => s.pending)) return ct("trPending");
-  const done = steps.filter((s) => s.valid).length;
-  return done ? `${done}/${steps.length}` : undefined;
+  const m = myState(v, t);
+  return m.error ? ct("trNotSent") : m.refused ? ct("trRefused") : m.pending ? ct("trPending") : undefined;
 }
 
 /** Son auteur (un joueur) le modifie et l'archive ; un administrateur le fait sur PC. */
@@ -304,23 +296,21 @@ const owned = (v: View, t: Trophy) => !!v.data?.proposals && !v.data.admin && v.
 /** La ligne s'ouvre sur une photo et une vidéo. */
 const withVideo = (badge: string, video: boolean) => (video ? `${badge}, ${ct("trVideoBadge")}` : badge);
 
-/** Lignes d'un trophée : demander, mes étapes, ceux qui l'ont, puis le modifier. */
+/** Lignes d'un trophée : demander, ma réussite, ceux qui l'ont, puis le modifier. */
 function rowsOf(v: View, t: Trophy): NierOption[] {
   const rows: NierOption[] = [];
   const obtained = won(v, t);
   if (sending) rows.push({ id: "ask", label: ct("sending") });
-  else if (obtained || openSteps(v, t).length) rows.push({ id: "ask", label: ct(obtained ? "trNewPhoto" : "trAsk") });
+  else if (obtained || canRequest(v, t)) rows.push({ id: "ask", label: ct(obtained ? "trNewPhoto" : "trAsk") });
   for (const w of v.waiting) if (w.trophy === t.id && w.error) rows.push({ id: `forget:${w.key}`, label: ct("trForget"), badge: ct("trNotSent") });
   for (const u of v.videos ?? []) {
     if (u.trophy !== t.id) continue;
     if (u.error) rows.push({ id: `vretry:${u.key}`, label: ct("trVideoRetry") });
     rows.push({ id: `vforget:${u.key}`, label: ct("trVideoForget"), badge: u.error ? ct("trVideoStopped") : `${u.size ? Math.floor((u.sent / u.size) * 100) : 0} %` });
   }
-  for (const s of t.steps) {
-    const m = myStep(v, t, s.id);
-    const badge = m.pending ? ct("trPending") : m.refused ? ct("trRefused") : m.valid ? withVideo(day(m.valid.at), !!m.valid.video) : undefined;
-    if (t.steps.length > 1 || badge) rows.push({ id: `step:${s.id}`, label: s.text || nameOf(v, v.data!.me), badge, active: !!m.valid });
-  }
+  const m = myState(v, t);
+  const badge = m.pending ? ct("trPending") : m.refused ? ct("trRefused") : m.valid ? withVideo(day(m.valid.at), !!m.valid.video) : undefined;
+  if (badge) rows.push({ id: "mine", label: nameOf(v, v.data!.me), badge, active: !!m.valid });
   for (const o of v.data?.obtained ?? []) if (o.trophy === t.id && o.account !== v.data?.me) rows.push({ id: `by:${o.account}`, label: nameOf(v, o.account), badge: withVideo(day(o.at), o.steps.some((s) => s.video)), face: faceOf(v, o.account) });
   const edit = myProposals(v).find((p) => p.trophy === t.id);
   if (owned(v, t) && !t.archived) rows.push({ id: "edit", label: ct("trEdit"), badge: edit && proposalBadge(edit) });
@@ -332,9 +322,6 @@ function rowsOf(v: View, t: Trophy): NierOption[] {
 const answered = (v: View, a: { by?: number; message?: string }, accepted: boolean) =>
   [a.by ? ct(accepted ? "trValidBy" : "trRefusedBy", { name: nameOf(v, a.by) }) : "", a.message ? ct("trAnswer", { text: a.message }) : ""].filter(Boolean).join("\n");
 
-/** Photo du cadre d'un joueur : la sienne, sinon celle de la dernière étape. */
-const framed = (o: Obtained | undefined) => (o?.steps.find((s) => s.step === o.display?.step && s.shot) ?? [...(o?.steps ?? [])].reverse().find((s) => s.shot))?.shot;
-
 /** Texte d'un joueur : jamais lu comme du HTML. */
 const Text = ({ lines }: { lines: (string | undefined)[] }) => (
   <p className="nier-game-description" style={{ margin: "6px 0 12px", whiteSpace: "pre-line" }}>
@@ -342,24 +329,20 @@ const Text = ({ lines }: { lines: (string | undefined)[] }) => (
   </p>
 );
 
-/** Photo d'une ligne : celle du joueur, ou de l'étape ; sinon la mienne. */
+/** Photo d'une ligne : celle du joueur, ou ma demande ; sinon la mienne. */
 function photoOf(v: View, t: Trophy, row?: string) {
   const owner = row?.startsWith("by:") ? Number(row.slice(3)) : v.data?.me;
   const theirs = v.data?.obtained.find((o) => o.trophy === t.id && o.account === owner);
-  const step = row?.startsWith("step:") ? myStep(v, t, row.slice(5)) : undefined;
-  const asked = step?.pending ?? step?.refused ?? step?.valid;
-  return { theirs, url: step?.pending && step.file ? `capture:${step.file}` : shotUrl(v, asked ? asked.shot : framed(theirs)) };
+  const own = row === "mine" ? myState(v, t) : undefined;
+  const asked = own?.pending ?? own?.refused ?? own?.valid;
+  return { theirs, url: own?.pending && own.file ? `capture:${own.file}` : shotUrl(v, (asked ?? theirs?.steps[0])?.shot) };
 }
 
-/** Vidéos d'une ligne : celle de l'étape, ou toutes celles du joueur pour ce trophée. */
-function videosOf(v: View, t: Trophy, row: string): { label: string; id: string }[] {
-  if (row.startsWith("step:")) {
-    const m = myStep(v, t, row.slice(5));
-    const id = m.pending ? m.pending.video : m.valid?.video;
-    return id ? [{ label: ct("trVideo"), id }] : [];
-  }
-  const steps = photoOf(v, t, row).theirs?.steps ?? [];
-  return steps.flatMap((s) => (s.video ? [{ label: [ct("trVideo"), stepName(t, s.step)].filter(Boolean).join(" : "), id: s.video }] : []));
+/** Vidéo d'une ligne : la mienne, ou celle du joueur. */
+function videoOf(v: View, t: Trophy, row: string): string | undefined {
+  if (row !== "mine") return photoOf(v, t, row).theirs?.steps[0]?.video;
+  const m = myState(v, t);
+  return m.pending ? m.pending.video : m.valid?.video;
 }
 
 /** Tout ce qui se lit est avant les boutons : dessous, une longue liste de joueurs le ferait sortir de l'écran.
@@ -374,11 +357,8 @@ function trophyDetail(v: View, t: Trophy, row?: string, shown = row): ReactNode 
     winners ? `${ct("trWinners")} ${v.data?.accounts ? ct("trCount", { n: winners, total: v.data.accounts }) : winners}` : ct("trNobody"),
     t.origin === "player" && t.author ? `${ct("trBy")} ${nameOf(v, t.author)}` : "",
   ];
-  const answers = t.steps.flatMap((s) => {
-    const m = myStep(v, t, s.id);
-    const text = m.refused ? answered(v, m.refused, false) : m.valid ? answered(v, m.valid, true) : "";
-    return text ? [{ row: `step:${s.id}`, text }] : [];
-  });
+  const m = myState(v, t);
+  const answer = m.refused ? answered(v, m.refused, false) : m.valid ? answered(v, m.valid, true) : "";
   const news = [error ?? "", ...(v.videos ?? []).filter((u) => u.trophy === t.id).map((u) => u.error ?? ct("trVideoSending")), v.offline ? ct("trOffline") : ""].filter(Boolean);
   return (
     <NierGameDetail
@@ -393,14 +373,12 @@ function trophyDetail(v: View, t: Trophy, row?: string, shown = row): ReactNode 
           {rank && <NierRank rank={rank} won={!!theirs} word={theirs && RANKS[rank].word} />}
           {t.description && <p className="nier-game-description">{t.description}</p>}
           <p className="nier-game-about">{about.filter(Boolean).join("\n")}</p>
-          {/* Toutes au même endroit, une seule visible : la place est déjà prise, les boutons ne bougent pas. */}
-          {answers.length > 0 && (
+          {/* Cachée ailleurs que sur ma ligne, mais la place est déjà prise : les boutons ne bougent pas. */}
+          {answer && (
             <div className="nier-game-answers">
-              {answers.map((a) => (
-                <p key={a.row} className="nier-game-about" data-shown={a.row === shown}>
-                  {a.text}
-                </p>
-              ))}
+              <p className="nier-game-about" data-shown={shown === "mine"}>
+                {answer}
+              </p>
             </div>
           )}
         </>
@@ -460,13 +438,52 @@ function Picture({ url, height }: { url: string; height: number }) {
   return src ? <img src={src} alt="" style={{ display: "block", maxWidth: "100%", maxHeight: height, margin: "0 auto 6px" }} /> : null;
 }
 
-/** Vidéo lue par YouTube, dans le navigateur de Steam. */
-const watch = (id: string) => /^[\w-]{11}$/.test(id) && Navigation.NavigateToExternalWeb(`https://www.youtube.com/watch?v=${id}`);
+/** Lecteur YouTube, et le lien pour l'ouvrir dans le navigateur de Steam. À la manette : pause ; avancer se fait au doigt. */
+function Player({ title, id, closeModal }: { title: string; id: string; closeModal?: () => void }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    muteForVideo(true);
+    return () => muteForVideo(false);
+  }, []);
+  const toggle = () => {
+    frame.current?.contentWindow?.postMessage(JSON.stringify({ event: "command", func: paused ? "playVideo" : "pauseVideo", args: "" }), "https://www.youtube-nocookie.com");
+    setPaused(!paused);
+  };
+  const url = `https://www.youtube.com/watch?v=${id}`;
+  return (
+    <ModalRoot closeModal={closeModal}>
+      <iframe
+        ref={frame}
+        title={title}
+        src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&enablejsapi=1`}
+        allow="autoplay; encrypted-media; fullscreen"
+        style={{ display: "block", height: "56vh", maxWidth: "100%", aspectRatio: "16 / 9", margin: "0 auto 10px", border: 0, background: "#000" }}
+      />
+      <Focusable style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <DialogButton preferredFocus onClick={toggle}>
+          {ct(paused ? "trVideoPlay" : "trVideoPause")}
+        </DialogButton>
+        <DialogButton
+          onClick={() => {
+            closeModal?.();
+            Navigation.NavigateToExternalWeb(url);
+          }}
+        >
+          {url}
+        </DialogButton>
+      </Focusable>
+    </ModalRoot>
+  );
+}
 
-/** Une photo en grand, et ses vidéos. */
-async function showPhoto(title: string, url: string | null, videos: { label: string; id: string }[] = []) {
-  const id = await pick(title, [{ label: ct("manualClose"), value: "", url: url ?? undefined, big: true }, ...videos.map((x) => ({ label: x.label, value: x.id, focused: x === videos[0] }))], true);
-  if (id) watch(id);
+/** L'identifiant vient du serveur : il ne doit rien pouvoir ajouter à l'adresse. */
+const watch = (title: string, id: string) => /^[\w-]{11}$/.test(id) && showModal(<Player title={title} id={id} />);
+
+/** Une photo en grand, et sa vidéo. */
+async function showPhoto(title: string, url: string | null, video?: string) {
+  const id = await pick(title, [{ label: ct("manualClose"), value: "", url: url ?? undefined, big: true }, ...(video ? [{ label: ct("trVideo"), value: video, focused: true }] : [])], true);
+  if (id) watch(title, id);
 }
 
 /** Vidéo facultative d'une demande. `undefined` : demande annulée. */
@@ -489,33 +506,30 @@ async function pickVideo(v: View, rom: number): Promise<string | null | undefine
 /** Dit si c'est parti, gardé pour plus tard (`kept`) ou refusé. */
 const told = (title: string, kept?: { error: string | null }) => toaster.toast({ title, body: kept?.error ? ct("error", { error: kept.error }) : ct(kept ? "trKept" : "trSent") });
 
-async function send(v: View, t: Trophy, step: string, shot: Shot) {
+async function send(v: View, t: Trophy, shot: Shot) {
   const video = await pickVideo(v, t.rom);
   if (video === undefined) return;
   const date = Math.floor(new Date(shot.date).getTime() / 1000);
-  const steps = [{ step, shot: shot.id, file: shot.id ? null : shot.file, video, date, comment: "" }];
+  const steps = [{ step: t.steps[0].id, shot: shot.id, file: shot.id ? null : shot.file, video, date, comment: "" }];
   const r = await run(t.title, ["trophee-demander"], { trophy: t.id, steps });
   if (!r.error) told(t.title, viewData()?.waiting.find((w) => w.trophy === t.id));
 }
 
-/** Étape, puis capture du joueur. */
+/** Capture du joueur, puis envoi. */
 async function ask(v: View, t: Trophy) {
-  const steps = v.data?.mine[t.id]?.obtained ? t.steps : openSteps(v, t);
-  const step = await pick(t.title, steps.map((s) => ({ label: s.text, value: s.id })));
-  if (!step) return;
   const r = await call(["captures", t.rom]);
   const shots: Shot[] = (r.data?.shots ?? []).filter((s: Shot) => s.mine);
   if (!shots.length) return void toaster.toast({ title: t.title, body: r.error ? ct("error", { error: errorText(r) }) : ct("trNoShot") });
   // shortcut: les 20 dernières captures, à paginer si un joueur en cherche une plus ancienne.
   const shot = await pick(ct("trPickShot"), shots.slice(0, 20).map((s) => ({ label: formatDate(s.date), value: s, url: `${s.url}#mini` })), true);
-  if (shot) await send(v, t, step, shot);
+  if (shot) await send(v, t, shot);
 }
 
 /** Capture d'une demande pas encore partie. */
 export const shotWaiting = (file: string) => !!viewData()?.waiting.some((w) => !w.error && w.steps.some((s) => s.file === file));
 
 /** Trophées du jeu pour lesquels une capture peut être proposée. */
-const proposable = (v: View, romId: number) => (v.data?.trophies ?? []).filter((t) => t.rom === romId && openSteps(v, t).length > 0);
+const proposable = (v: View, romId: number) => (v.data?.trophies ?? []).filter((t) => t.rom === romId && canRequest(v, t));
 
 /** Pourquoi une capture de ce jeu ne peut pas être proposée ; `undefined` : elle peut l'être. */
 export function whyNotPropose(romId: number): string | undefined {
@@ -525,14 +539,12 @@ export function whyNotPropose(romId: number): string | undefined {
   return ct(v.data.trophies.some((t) => t.rom === romId && !t.archived) ? "trAllGame" : "trNoneGame");
 }
 
-/** « Proposer pour un trophée », depuis Screenshots : trophée, puis étape. */
+/** « Proposer pour un trophée », depuis Screenshots. */
 export async function propose(romId: number, shot: Shot) {
   const v = viewData();
   if (!v?.data || sending) return;
-  const t = await pick(ct("trPropose"), proposable(v, romId).map((x) => ({ label: x.title, value: x })), true);
-  if (!t) return;
-  const step = await pick(t.title, openSteps(v, t).map((s) => ({ label: myStep(v, t, s.id).pending ? ct("trReplace", { step: s.text || t.title }) : s.text || t.title, value: s.id })), t.steps.length > 1);
-  if (step) await send(v, t, step, shot);
+  const t = await pick(ct("trPropose"), proposable(v, romId).map((x) => ({ label: myState(v, x).pending ? ct("trReplace", { title: x.title }) : x.title, value: x })), true);
+  if (t) await send(v, t, shot);
 }
 
 // ───────────── Proposer un trophée ─────────────
@@ -580,17 +592,14 @@ async function write(start: Draft) {
     // Changé entre-temps : on montre la version actuelle avant d'aller plus loin.
     const now = d.trophy ? trophyOf(v, d.trophy) : undefined;
     if (now && d.seen && now.print !== d.seen) {
-      const text = [now.title, now.description, now.rank ? `${ct("trRank")} : ${now.rank}` : "", now.steps.length > 1 ? now.steps.map((s, i) => `${i + 1}. ${s.text}`).join("\n") : ""].filter(Boolean).join("\n");
+      const text = [now.title, now.description, now.rank ? `${ct("trRank")} : ${now.rank}` : ""].filter(Boolean).join("\n");
       const keep = await pick(ct("trEdit"), [{ label: ct("trKeepMine"), value: true }, { label: ct("trTakeLast"), value: false }], true, `${ct("trMoved")}\n\n${text}`);
       if (keep === null) return;
-      // Une étape retirée entre-temps redevient une étape neuve.
-      const steps = d.steps.map((s) => (now.steps.some((x) => x.id === s.id) ? s : { text: s.text }));
-      d = keep ? { ...d, seen: now.print, steps } : { ...now, id: d.id, trophy: now.id, seen: now.print };
+      d = keep ? { ...d, seen: now.print } : { ...now, id: d.id, trophy: now.id, seen: now.print };
       continue;
     }
     const rank = rankOf(d);
     const direct = isDraft(d) && !!v.data?.admin;
-    const stepped = d.steps.length > 1 || !!d.steps[0].text;
     // Pour éviter les doublons.
     const same = v.data?.trophies.filter((t) => t.rom === d.rom && t.id !== d.trophy && !t.archived).map((t) => t.title) ?? [];
     const short = (text: string) => (text.length > 60 ? `${text.slice(0, 60)}…` : text || "—");
@@ -608,8 +617,6 @@ async function write(start: Draft) {
                 { label: `${ct("trTitle")} : ${d.title}`, value: "title" },
                 { label: `${ct("trDescription")} : ${short(d.description)}`, value: "description" },
                 { label: `${ct("trRank")} : ${rank ? `${rank}, ${RANKS[rank].word}` : "—"}`, value: "rank" },
-                ...(stepped ? d.steps.map((s, i) => ({ label: ct("trStepN", { n: i + 1, text: short(s.text) }), value: `step:${i}` })) : []),
-                ...(d.steps.length < 30 ? [{ label: ct(stepped ? "trAddStep" : "trSplit"), value: "add" }] : []),
                 { label: ct(direct ? "trPublish" : "trSend"), value: "send" },
               ],
               true,
@@ -617,10 +624,6 @@ async function write(start: Draft) {
             );
     if (!what) return;
     if (what === "send") {
-      if (stepped && d.steps.some((s) => !s.text)) {
-        toaster.toast({ title: d.title, body: ct("trStepEmpty") });
-        continue;
-      }
       if (!rank) {
         toaster.toast({ title: d.title, body: ct("trRankEmpty") });
         continue;
@@ -651,14 +654,6 @@ async function write(start: Draft) {
     } else if (what === "description") {
       const description = await promptText(ct("trDescription"), ct("trDescriptionHelp"), d.description, false, { max: 1000, empty: true });
       if (description !== null) d = { ...d, description };
-    } else {
-      const kept = stepped ? d.steps : [];
-      const i = what === "add" ? kept.length : Number(what.slice(5));
-      const text = await promptText(ct("trStep"), ct("trStepHelp"), kept[i]?.text, false, { max: 200, empty: true });
-      if (text === null) continue;
-      // Le trophée d'une seule étape garde la sienne : la première écrite la remplit.
-      const steps = text ? [...kept.slice(0, i), { ...d.steps[i], text }, ...kept.slice(i + 1)] : kept.filter((_, n) => n !== i);
-      d = { ...d, steps: steps.length ? steps : [{ ...d.steps[0], text: "" }] };
     }
   }
 }
@@ -682,7 +677,6 @@ const reviewRows = (r: Review): NierOption[] =>
 
 function reviewDetail(v: View, r: Review, row?: string): ReactNode {
   const t = trophyOf(v, r.trophy)!;
-  const step = stepName(t, r.step);
   const message = messages[r.key ?? ""];
   return (
     <div>
@@ -695,7 +689,7 @@ function reviewDetail(v: View, r: Review, row?: string): ReactNode {
             {/* Avant les boutons : ce que dit le joueur se lit avant de répondre. */}
             <Text
               lines={[
-                [ct("trWonOn", { name: nameOf(v, r.account), date: day(r.at ?? r.date) }), t.game, step].filter(Boolean).join(". "),
+                [ct("trWonOn", { name: nameOf(v, r.account), date: day(r.at ?? r.date) }), t.game].filter(Boolean).join(". "),
                 r.comment && ct("trComment", { text: r.comment }),
                 r.at !== null ? ct("trPhotoOnly") : "",
                 r.videoComing ? ct("trVideoComing") : "",
@@ -723,7 +717,7 @@ async function activateReview(r: Review, row: string) {
   }
   if (row === "video") {
     playSfx("confirm");
-    return void watch(r.video ?? "");
+    return void watch(t.title, r.video ?? "");
   }
   if (row === "message") {
     playSfx("confirm");
@@ -767,7 +761,6 @@ function proposalDetail(v: View, p: MyProposal, row?: string): ReactNode {
           p.local?.error ?? (p.local ? ct("trKept") : ""),
           p.status === "refused" ? answered(v, p, false) : "",
           p.description,
-          p.steps.length > 1 ? p.steps.map((s, i) => `${i + 1}. ${s.text}`).join("\n") : "",
           p.sent && v.offline ? ct("trNeedServer") : "",
         ]}
       />
@@ -818,7 +811,7 @@ async function activate(t: Trophy, row: string) {
   const { url } = photoOf(v, t, row);
   if (url) {
     playSfx("confirm");
-    return void showPhoto(row.startsWith("by:") ? `${t.title}, ${nameOf(v, Number(row.slice(3)))}` : t.title, url, videosOf(v, t, row));
+    return void showPhoto(row.startsWith("by:") ? `${t.title}, ${nameOf(v, Number(row.slice(3)))}` : t.title, url, videoOf(v, t, row));
   }
   playSfx("unfocus");
 }
@@ -1022,14 +1015,11 @@ function entriesOf(v: View): Entry[] {
     }
     case "trMine": {
       const mine = data.trophies.filter((t) => won(v, t));
-      const asked = data.trophies.flatMap((t) =>
-        t.steps.flatMap((s) => {
-          const m = myStep(v, t, s.id);
-          if (!m.pending && !m.refused) return [];
-          const name = stepName(t, s.id);
-          return [trophyEntry(v, t, { id: `q:${t.id}:${s.id}`, label: name ? `${t.title} : ${name}` : t.title, badge: ct(m.error ? "trNotSent" : m.pending ? "trPending" : "trRefused"), trophy: "open" }, `step:${s.id}`)];
-        }),
-      );
+      const asked = data.trophies.flatMap((t) => {
+        const m = myState(v, t);
+        if (!m.pending && !m.refused) return [];
+        return [trophyEntry(v, t, { id: `q:${t.id}`, badge: ct(m.error ? "trNotSent" : m.pending ? "trPending" : "trRefused"), trophy: "open" }, "mine")];
+      });
       const ranks: Entry = {
         item: { id: "ranks", label: ct("trRanks"), badge: `${mine.length}` },
         title: ct("trRanks"),

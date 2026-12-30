@@ -176,6 +176,8 @@ let fadeTimer: ReturnType<typeof setInterval> | null = null;
 let stoppedAt = 0;
 /** Mise en pause par l'utilisateur (bouton Y) : reprend au même endroit. */
 let userPaused = false;
+/** Une vidéo est ouverte : la musique se tait, puis reprend au même endroit. */
+let videoOpen = false;
 const present = new Set<symbol>();
 const musicListeners = new Set<() => void>();
 const emitMusic = () => musicListeners.forEach((l) => l());
@@ -242,7 +244,7 @@ function play(next: MusicTrack) {
 
 function wanted(): boolean {
   const s = getSettings();
-  return present.size > 0 && !userPaused && s.musicEnabled && volumeOf(s.musicVolume) > 0 && !!media?.music.length && !gameRunning();
+  return present.size > 0 && !userPaused && !videoOpen && s.musicEnabled && volumeOf(s.musicVolume) > 0 && !!media?.music.length && !gameRunning();
 }
 
 function gameRunning(): boolean {
@@ -281,7 +283,7 @@ function syncMusic() {
     fadeTo(0, () => {
       audio?.pause();
       // Une pause demandée reprend le même morceau, quel que soit le temps écoulé.
-      stoppedAt = userPaused ? Infinity : Date.now();
+      stoppedAt = userPaused || videoOpen ? Infinity : Date.now();
       emitMusic();
     });
   }
@@ -310,6 +312,11 @@ export function toggleMusicPause() {
   if (!userPaused) stoppedAt = Infinity; // reprise au même endroit
   syncMusic();
   emitMusic();
+}
+
+export function muteForVideo(open: boolean) {
+  videoOpen = open;
+  syncMusic();
 }
 
 /** Joue un morceau choisi (et réactive la musique si elle était coupée). */
