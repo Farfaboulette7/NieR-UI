@@ -26,8 +26,6 @@ interface Shot {
 interface Gallery {
   shots: Shot[];
   offline: boolean;
-  /** Seulement les miennes. */
-  mine: boolean;
   page: number;
   busy: boolean;
 }
@@ -52,17 +50,16 @@ async function load(romId: number) {
     notifyCatalogue();
   }
   const r = await call(["captures", romId]);
-  galleries[romId] = r.data ? { mine: false, page: 0, ...before, ...r.data, busy: false } : { error: r.message || r.error || "?" };
+  galleries[romId] = r.data ? { page: 0, ...before, ...r.data, busy: false } : { error: r.message || r.error || "?" };
   notifyCatalogue();
 }
 
 const keyOf = (s: Shot) => `shot:${s.id ?? s.file}`;
 
 function shown(g: Gallery) {
-  const all = g.shots.filter((s) => !g.mine || s.mine);
-  const pages = Math.max(1, Math.ceil(all.length / PER_PAGE));
+  const pages = Math.max(1, Math.ceil(g.shots.length / PER_PAGE));
   const page = Math.min(g.page, pages - 1);
-  return { pages, page, list: all.slice(page * PER_PAGE, (page + 1) * PER_PAGE) };
+  return { pages, page, list: g.shots.slice(page * PER_PAGE, (page + 1) * PER_PAGE) };
 }
 
 export function screenshotRows(romId: number): NierOption[] {
@@ -71,7 +68,6 @@ export function screenshotRows(romId: number): NierOption[] {
   const { pages, page, list } = shown(g);
   const rows: NierOption[] = [
     { id: "import", label: g.busy ? ct("loading") : ct("scrImport") },
-    { id: "mine", label: ct("scrMine"), badge: ct(g.mine ? "yes" : "no") },
     ...list.map((s) => ({ id: keyOf(s), label: s.mine ? ct("youName") : (s.username ?? ct("aPlayer")), badge: s.file ? ct(shotWaiting(s.file) ? "scrWaiting" : "scrLocal", { date: formatDate(s.date) }) : formatDate(s.date) })),
   ];
   if (page > 0) rows.push({ id: "newer", label: ct("scrNewer") });
@@ -94,7 +90,7 @@ export function screenshotsDetail(romId: number, row?: string): ReactNode {
   const image = imageState(shot?.url);
   const help = [
     g.offline ? ct("scrOffline") : "",
-    shot ? "" : ct(g.mine ? "scrEmptyMine" : "scrEmpty"),
+    shot ? "" : ct("scrEmpty"),
     ct("scrHelp"),
   ].filter(Boolean);
   return (
@@ -134,10 +130,9 @@ export function activateScreenshotRow(romId: number, name: string, row: string) 
     return;
   }
   const step = row === "older" ? 1 : row === "newer" ? -1 : 0;
-  if (step || row === "mine") {
+  if (step) {
     playSfx("confirm");
-    if (step) g.page = shown(g).page + step;
-    else Object.assign(g, { mine: !g.mine, page: 0 });
+    g.page = shown(g).page + step;
     return notifyCatalogue();
   }
   const shot = g.shots.find((s) => keyOf(s) === row);
