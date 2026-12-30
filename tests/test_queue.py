@@ -17,7 +17,7 @@ async def fake_run(args, **kw):
     return {}
 c.run = fake_run
 gate = {"pause": True}
-async def names(args, **kw): return {"data": {"games": [{"romId": 10533, "name": "Pokémon: Rouge/2"}]}}
+async def names(args, **kw): return {"data": {"games": [{"id": 10533, "name": "Pokémon: Rouge/2"}]}}
 async def main():
     cat = c.Catalogue(lambda *a: None)
     # 1) pause puis reprise pendant l'arrêt : le jeu doit repartir

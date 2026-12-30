@@ -382,7 +382,7 @@ class Catalogue:
             self._recording_proc.kill()
 
     async def _prepare(self, todo: list):
-        names = {g.get("romId"): g.get("name") for g in ((await run(["installes", "--resumes"], timeout=60)).get("data") or {}).get("games") or []}
+        names = {g.get("id"): g.get("name") for g in ((await run(["installes", "--resumes"], timeout=60)).get("data") or {}).get("games") or []}
         for key, folder, rom in todo:
             at = os.path.getmtime(folder)
             title = re.sub(r"\s+", " ", re.sub(r'[/\\:*?"<>|\x00-\x1f]', " ", names.get(rom) or "Partie")).strip(" .")[:80]
