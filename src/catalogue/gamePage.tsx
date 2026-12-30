@@ -27,7 +27,7 @@ import {
 } from "./community";
 import { choices, remap, sourceOf } from "./remap";
 import { activateGameTrophy, closeGameTrophy, gameTrophies, gameTrophiesDetail, gameTrophyInitial, gameTrophyRows, gameTrophyTitle, pick, trophyCounts } from "./trophies";
-import { activateScreenshotRow, screenshotRows, screenshotsDetail } from "./screenshots";
+import { activateScreenshotRow, closeScreenshot, screenshotPanel, screenshotRows, screenshotsDetail, screenshotTitle } from "./screenshots";
 import {
   achievementsOf,
   controlsOf,
@@ -912,7 +912,7 @@ function pageDetail(cat: CatState, romId: number, game: CatGame | undefined, ite
     case "trophies":
       return gameTrophiesDetail(romId, row);
     case "screenshots":
-      return screenshotsDetail(romId, row);
+      return screenshotsDetail(romId, g?.name ?? game?.name ?? "", row);
     case "reviews":
       return reviewsDetail(romId, row);
     case "gameReports":
@@ -1008,19 +1008,21 @@ export function gamePageView(cat: CatState, romId: number, game: CatGame | undef
     const siblings = GROUPS.find((g) => g.parts.includes(part))?.parts.filter((p) => available.has(p)) ?? [part];
     const at = siblings.indexOf(part);
     const rows = rowsOf(cat, romId, game, part);
-    const title = (part === "trophies" && gameTrophyTitle(romId)) || partLabel(part);
+    // Capture agrandie : toute la largeur, sans les onglets voisins.
+    const shot = part === "screenshots" ? screenshotTitle(romId) : undefined;
+    const title = shot || (part === "trophies" && gameTrophyTitle(romId)) || partLabel(part);
     const offer = part === "install" ? defaultOffer(d, offersOf(d)) : undefined;
     return {
       ...common,
-      menuTitle: siblings.length > 1 ? "" : title,
+      menuTitle: siblings.length > 1 && !shot ? "" : title,
       sub:
-        siblings.length > 1
+        siblings.length > 1 && !shot
           ? { labels: siblings.map(partLabel), active: at, step: (delta) => setOpenPart(romId, siblings[(at + delta + siblings.length) % siblings.length]) }
           : undefined,
       items: [{ id: part, label: partLabel(part) }],
-      page: { ...page, open: true },
-      // Trophée ouvert : B revient d'abord à la liste.
-      leave: () => void ((part === "trophies" && closeGameTrophy(romId)) || setOpenPart(romId, null)),
+      page: { ...page, open: true, wide: !!shot },
+      // Trophée ou capture ouverts : B revient d'abord à la liste.
+      leave: () => void ((part === "trophies" && closeGameTrophy(romId)) || (part === "screenshots" && closeScreenshot(romId)) || setOpenPart(romId, null)),
       detail: (_, row) => ({ title, content: pageDetail(cat, romId, game, part, row) }),
       activate: () => {},
       panel: () =>
@@ -1034,6 +1036,7 @@ export function gamePageView(cat: CatState, romId: number, game: CatGame | undef
               // Avis : ← → change la note, la difficulté, ou « terminé à ».
               adjust: part === "reviews" ? (row, delta) => adjustReview(romId, row, delta) : undefined,
               adjustable: part === "reviews" ? reviewAdjustable : undefined,
+              ...(part === "screenshots" ? screenshotPanel(romId) : {}),
             } satisfies PanelDef)
           : { rows: ["scroll"], scroll: true, activate: () => {} },
     };

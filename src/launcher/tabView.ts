@@ -9,6 +9,10 @@ export interface PanelDef {
   /** Gauche / droite sur une ligne réglable (volume, luminosité) ; true si pris en charge. */
   adjust?: (row: string, delta: number) => boolean;
   adjustable?: (row: string) => boolean;
+  /** Ce que fait gauche / droite sur toutes les lignes, dit en bas de l'écran (capture suivante). */
+  sideHint?: string;
+  /** Après la première ligne (un bouton), les autres sont des cartes, tant par rangée. */
+  columns?: number;
   /** Liste seulement parcourue (succès) : A n'y fait rien, son aide est masquée. */
   browseOnly?: boolean;
   /** Pas de lignes : ↑ ↓ font défiler la zone de droite (notes, profil). */

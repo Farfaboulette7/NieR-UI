@@ -2,6 +2,7 @@ import { Navigation, Router } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { nierGridMove, NierGameDetail, NierHint, NierImage, NierIntro, NierLayout, NierGauge, NierOptionList, NierSlideOver, NierStatus, type NierGridView, type NierMenuItem, type NierOption } from "../nier-ui";
+import { gridStep, type GridMove } from "../nier-ui/gridStep";
 import { currentTrackId, loadMedia, playSfx, playTrack, useMedia, useNowPlaying, type NowPlaying } from "./audio";
 import { MusicFooter } from "./MusicFooter";
 import { GamePanel, openOriginalPage } from "./GamePage";
@@ -276,7 +277,7 @@ export function LauncherPage() {
     panel && panelDef && panel.tabKey === tabKey && panel.itemId === current?.id
       ? panelDef.rows.includes(panel.row)
         ? panel.row
-        : panelDef.rows[0]
+        : (panelDef.rows.find((r) => r === panelDef.initial) ?? panelDef.rows[0])
       : view.page?.open && panelDef
         ? (panelDef.rows.find((r) => r === panelDef.initial) ?? panelDef.rows[0])
         : undefined;
@@ -302,21 +303,25 @@ export function LauncherPage() {
   const onPanelAction = (action: NierAction, repeat: boolean): boolean => {
     if (!panelDef || panelRow === undefined || !current) return false;
     const rows = panelDef.rows;
+    // Cartes : l'index atteint, sans boucler ; le même au bord.
+    const inCards = (move: GridMove) => gridStep(Math.max(0, rows.indexOf(panelRow)), move, rows.length, panelDef.columns!, [1]);
+    const goTo = (row: string) => {
+      if (row !== panelRow) playSfx("move");
+      setPanel({ tabKey, itemId: current.id, row });
+    };
     switch (action) {
       case "up":
       case "down": {
         const zone = (catGame ? catDetailRef : listDetailRef).current;
         const at = rows.indexOf(panelRow);
         // Ce qui reste à lire avant la première ligne, ou après la dernière.
-        const more = zone && (action === "up" ? at <= 0 && zone.scrollTop > 1 : at === rows.length - 1 && zone.scrollTop + zone.clientHeight < zone.scrollHeight - 1);
+        const more = zone && (action === "up" ? at <= 0 && zone.scrollTop > 1 : (panelDef.columns ? inCards("down") === at : at === rows.length - 1) && zone.scrollTop + zone.clientHeight < zone.scrollHeight - 1);
         // Zone de droite sans lignes (notes, profil) : elle défile toujours.
         if (panelDef.scroll || more) {
           zone?.scrollBy({ top: action === "up" ? -90 : 90, behavior: repeat ? "auto" : "smooth" });
           return true;
         }
-        const next = rows[stepIndex(Math.max(0, rows.indexOf(panelRow)), action === "up" ? -1 : 1, rows.length, !repeat)];
-        if (next !== panelRow) playSfx("move");
-        setPanel({ tabKey, itemId: current.id, row: next });
+        goTo(rows[panelDef.columns ? inCards(action) : stepIndex(Math.max(0, at), action === "up" ? -1 : 1, rows.length, !repeat)]);
         return true;
       }
       case "confirm":
@@ -324,6 +329,10 @@ export function LauncherPage() {
         return true;
       case "left":
       case "right":
+        if (panelDef.columns) {
+          goTo(rows[inCards(action)]);
+          return true;
+        }
         if (panelDef.adjust?.(panelRow, action === "left" ? -1 : 1)) return true;
         // Page d'un jeu : partie voisine, comme L2 / R2.
         if (view.page) {
@@ -467,6 +476,7 @@ export function LauncherPage() {
       ) : panelDef?.browseOnly || (panelDef?.scroll && panelDef.rows[0] === "scroll") ? null : (
         <NierHint button="A" label={t("confirm")} />
       )}
+      {panelDef?.sideHint && <NierHint button="LEFTRIGHT" label={panelDef.sideHint} />}
       <NierHint button="B" label={t("back")} />
     </>
   );

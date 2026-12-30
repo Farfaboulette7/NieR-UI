@@ -14,6 +14,7 @@ export { NierAchievementList } from "./NierAchievementList";
 export { NierPeopleList } from "./NierPeopleList";
 export type { NierPerson, NierPeopleListProps } from "./NierPeopleList";
 export { NierGauge, NierMeter } from "./NierMeter";
+export { NierShotGrid, SHOT_COLUMNS } from "./NierShotGrid";
 export { NierOptionList } from "./NierOptionList";
 export type { NierOption, NierOptionListProps } from "./NierOptionList";
 export { NierNowPlaying } from "./NierNowPlaying";

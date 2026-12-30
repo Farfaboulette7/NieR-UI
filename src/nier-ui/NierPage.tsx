@@ -11,6 +11,8 @@ export interface NierPageView {
   status?: ReactNode;
   /** Partie ouverte : son contenu (`children` de NierLayout) remplace les boutons. */
   open?: boolean;
+  /** Partie ouverte sur toute la largeur, sans le visuel (capture agrandie). */
+  wide?: boolean;
 }
 
 interface Props {
@@ -28,8 +30,8 @@ interface Props {
 
 export function NierPage({ page, bar, items, activeId, onSelect, onActivate, contentKey, contentRef, children }: Props) {
   return (
-    <main className="nier-page">
-      <div className="nier-page-visual">{page.visual}</div>
+    <main className="nier-page" data-wide={!!page.wide}>
+      {!page.wide && <div className="nier-page-visual">{page.visual}</div>}
       {page.open ? (
         <section className="nier-page-part">
           {bar}
