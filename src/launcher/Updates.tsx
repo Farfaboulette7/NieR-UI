@@ -5,6 +5,7 @@ import { ButtonItem, Navigation, PanelSection, PanelSectionRow } from "@decky/ui
 import { callable, toaster } from "@decky/api";
 import { t } from "./i18n";
 import { useSettings } from "./settings";
+import { isNewer } from "./version";
 import { useEffect, useState } from "react";
 
 export interface UpdateStatus {
@@ -22,16 +23,6 @@ const INSTALL_UPDATE = 2;
 const getVersion = callable<[], string>("get_version");
 // Lue par le backend sur la page des releases, sans l'API de GitHub (60 appels par heure).
 const getLatestRelease = callable<[], { tag?: string; url?: string; error?: string }>("get_latest_release");
-
-const versionParts = (v: string) => v.replace(/^v/, "").split(".").map((p) => parseInt(p, 10) || 0);
-function isNewer(latest: string, current: string): boolean {
-  const a = versionParts(latest);
-  const b = versionParts(current);
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
-  }
-  return false;
-}
 
 /** Dernière release GitHub de NieRDeck. */
 export async function getUpdateStatus(): Promise<UpdateStatus> {

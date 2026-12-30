@@ -8,7 +8,7 @@ import { NierGameDetail, NierOptionList, type NierOption } from "../nier-ui";
 import { playSfx } from "../launcher/audio";
 import { ct } from "./i18n";
 import { proposable, propose } from "./trophies";
-import { formatDate, imageState, notifyCatalogue, type CliResult } from "./store";
+import { clearCache, formatDate, imageState, notifyCatalogue, onRefresh, type CliResult } from "./store";
 
 const call = callable<[args: (string | number)[]], CliResult<any>>("catalogue_call");
 const PER_PAGE = 12;
@@ -42,6 +42,7 @@ const galleryOf = (romId: number) => {
 /** Dernière lecture : relue au bout d'une minute, pour voir les captures des autres. */
 const readAt: Record<number, number> = {};
 const STALE = 60_000;
+onRefresh(() => clearCache(readAt));
 
 async function load(romId: number) {
   readAt[romId] = Date.now();

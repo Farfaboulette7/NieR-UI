@@ -120,7 +120,41 @@ async def run(args: list, stdin: str | None = None, on_line=None, timeout: float
         return {"error": "cli_failed", "message": f"FarfaLauncherDeck s'est arrêté (code {proc.returncode})."}
     if "error" in result:
         decky.logger.warning(f"FarfaLauncherDeck {args[0] if args else ''} : {result['error']}")
+    _note_offline(result)
     return result
+
+
+# Serveur perdu : guetté jusqu'à son retour, puis l'interface relit tout (événement catalogue_back).
+BACK_EVERY = 30
+_watch = None
+
+
+def _note_offline(result: dict):
+    global _watch
+    data = result.get("data")
+    lost = result.get("error") == "server_unreachable" or (isinstance(data, dict) and (data.get("offline") is True or data.get("connected") == "offline"))
+    if lost and (_watch is None or _watch.done()):
+        _watch = asyncio.create_task(_wait_back())
+
+
+async def _wait_back():
+    # Déjà là : seule une partie du serveur ne répond pas, tout relire en boucle n'y changerait rien.
+    if await _connected():
+        return
+    await asyncio.sleep(BACK_EVERY)
+    while not await _connected():
+        await asyncio.sleep(BACK_EVERY)
+    await decky.emit("catalogue_back")
+
+
+async def _connected() -> bool:
+    """Le serveur répond (même s'il refuse le jeton)."""
+    return ((await run(["info"], timeout=30)).get("data") or {}).get("connected") in (True, False)
+
+
+def stop_watch():
+    if _watch is not None:
+        _watch.cancel()
 
 
 class Catalogue:

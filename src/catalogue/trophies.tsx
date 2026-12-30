@@ -11,7 +11,7 @@ import { locale } from "../launcher/i18n";
 import { ct, type CatKey } from "./i18n";
 import { promptText } from "./prompt";
 import { avatarOf } from "./social";
-import { formatDate, imageUrl, notifyCatalogue, useCatalogue, type CatGame, type CliResult } from "./store";
+import { formatDate, imageUrl, notifyCatalogue, onRefresh, useCatalogue, type CatGame, type CliResult } from "./store";
 
 const call = callable<[args: (string | number)[]], CliResult<any>>("catalogue_call");
 const callText = callable<[args: (string | number)[], text: string], CliResult<any>>("catalogue_call_text");
@@ -128,6 +128,8 @@ let readAt = 0;
 let asked = 0;
 let sending = false;
 const STALE = 2 * 60_000;
+
+onRefresh(() => (readAt = 0));
 
 const viewData = () => (view && typeof view === "object" && "waiting" in view ? view : null);
 

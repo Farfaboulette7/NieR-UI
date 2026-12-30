@@ -19,6 +19,7 @@ import {
   downloadQueue,
   moveInstallFirst,
   notifyCatalogue,
+  onRefresh,
   pauseInstall,
   resumeInstall,
   setDownloadLimit,
@@ -334,6 +335,7 @@ interface SupportInfo {
 
 let support: SupportInfo | null | "loading" | undefined;
 const opened = new Set<string>();
+onRefresh(() => (support = undefined));
 
 /** null : section cachée (fichier absent, désactivé, gestionnaire injoignable), comme le launcher. */
 export function supportInfo(): SupportInfo | null {

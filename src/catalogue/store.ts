@@ -277,6 +277,44 @@ export const catalogueReady = () => !!state.status?.cli && !!state.status.data?.
 
 const errorText = (r: CliResult<unknown>) => r.message || r.error || "?";
 
+/** Ce que les autres modules gardent en mémoire (amis, trophées…) : de quoi le relire. */
+const forgets: (() => void)[] = [];
+export const onRefresh = (forget: () => void) => void forgets.push(forget);
+
+/** Vide un cache tenu par numéro de jeu ou de joueur. */
+export function clearCache(cache: Record<number, unknown>) {
+  for (const id of Object.keys(cache)) delete cache[Number(id)];
+}
+
+/** Oublie tout ce qui a été lu : chaque écran relit ce qu'il montre. */
+function forgetAll() {
+  state.lists = {};
+  state.details = {};
+  state.sheets = {};
+  // Les images trouvées restent ; les autres sont redemandées.
+  state.images = Object.fromEntries(Object.entries(state.images).filter(([, v]) => v !== null));
+  clearCache(achievements);
+  clearCache(controls);
+  ra = undefined;
+  for (const f of forgets) f();
+  changed();
+}
+
+/** Bouton « Rafraîchir », et retour du serveur (catalogue.py). Serveur injoignable : les jeux déjà lus restent. */
+export const refreshAll = () =>
+  withBusy(ct("refreshing"), async () => {
+    clearCache(controls); // lues par le moteur, sans serveur
+    await refreshStatus();
+    if (state.status?.data?.connected === "offline") return ct("refreshOffline");
+    forgetAll();
+    // La fiche de la page ouverte n'est lue qu'à son ouverture.
+    const open = state.openGame;
+    if (open != null) void loadDetails(open, true).then(() => loadSheet(open, true));
+    void loadFavorites();
+    await loadConsoles(true);
+    return state.consolesError ? ct("error", { error: state.consolesError }) : ct("refreshed");
+  });
+
 /** État du moteur et des raccourcis. Au démarrage de Steam, le backend peut ne
  * pas encore répondre : nouvelles tentatives pendant une minute. */
 export async function loadCatalogue(attempt = 0) {
@@ -303,7 +341,7 @@ async function autoUpdateEngine() {
     const r = await backendUpdateIfNewer();
     if (r.data?.updated) {
       toaster.toast({ title: "NieRDeck", body: ct("updated", { version: r.data.version }) });
-      await refreshStatus();
+      await refreshAll();
     }
   } catch (e) {
     console.error("[NieRDeck] mise à jour du moteur", e);
@@ -325,8 +363,10 @@ export function bindCatalogueEvents(): () => void {
     applyQueue(q ?? []);
     changed();
   });
+  const onBack = addEventListener("catalogue_back", () => void refreshAll());
   return () => {
     eventsBound = false;
+    removeEventListener("catalogue_back", onBack);
     removeEventListener("catalogue_queue", onQueue);
     removeEventListener("catalogue_progress", onProgress);
     removeEventListener("catalogue_done", onDone);
@@ -765,14 +805,14 @@ export const configure = (server: string, token: string) =>
     const r = await backendConfigure(server, token);
     // Nouveau serveur : tout ce qui était en cache est à relire.
     state.consoles = null;
-    state.lists = {};
-    state.details = {};
+    forgetAll();
     return r.error ? ct("error", { error: errorText(r) }) : ct("saved");
   });
 
 export const updateEngine = () =>
   withBusy(ct("updating"), async () => {
     const r = await backendUpdate();
+    clearCache(controls); // un moteur plus récent peut avoir d'autres boutons
     return r.error ? ct("error", { error: errorText(r) }) : ct("updated", { version: r.data?.version ?? "" });
   });
 
@@ -1017,7 +1057,7 @@ export async function checkRa() {
     raChecked = true;
     changed();
     // Les succès déjà lus ne savaient peut-être pas encore que le compte était lié.
-    for (const id of Object.keys(achievements)) delete achievements[Number(id)];
+    clearCache(achievements);
   }
 }
 
@@ -1056,7 +1096,7 @@ async function saveControls(romId: number, send: () => Promise<CliResult<any>>) 
   const r = await send().finally(() => (savingControls = false));
   if (r.data) {
     // Les réglages peuvent valoir pour d'autres jeux : leurs pages seront relues.
-    for (const id of Object.keys(controls)) delete controls[Number(id)];
+    clearCache(controls);
     controls[romId] = r.data as CatControls;
   } else toaster.toast({ title: ct("pageControls"), body: ct("error", { error: errorText(r) }) });
   changed();

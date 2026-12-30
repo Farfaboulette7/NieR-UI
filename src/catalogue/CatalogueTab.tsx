@@ -12,7 +12,7 @@ import { lettersNav } from "../launcher/letters";
 import { ct, type CatKey } from "./i18n";
 import { promptText } from "./prompt";
 import { gamePageView, kindLabel } from "./gamePage";
-import { checkRa, loadRa, openRaProfile, raState } from "./store";
+import { checkRa, loadRa, openRaProfile, raState, refreshAll } from "./store";
 import { myReportsView, myRequestsView, unreadReports } from "./community";
 import { friendsPresent, friendsView, newVersion, statsView, versionsView } from "./social";
 import { adjustLimit, downloadsCount, downloadsView, limitLabel } from "./extras";
@@ -230,8 +230,9 @@ const KIND_LABEL: Record<CatKind, CatKey> = { all: "kindAll", installed: "kindIn
 
 // ───────────── Système → FarfaLauncher ─────────────
 
-const SETTINGS_ROWS = ["server", "token", "update", "sync", "limit", "logout"] as const;
+const SETTINGS_ROWS = ["refresh", "server", "token", "update", "sync", "limit", "logout"] as const;
 const ROW_LABEL: Record<(typeof SETTINGS_ROWS)[number], CatKey> = {
+  refresh: "rowRefresh",
   server: "rowServer",
   token: "rowToken",
   update: "rowUpdate",
@@ -271,6 +272,13 @@ function raValue(offline: boolean): string {
   return account.username ?? ct("raNone");
 }
 
+/** Résultat sur la ligne même : le texte d'aide est sous la liste, hors de l'écran. */
+function refreshBadge(cat: CatState): string | undefined {
+  if (cat.busy === ct("refreshing")) return cat.busy;
+  if (cat.notice === ct("refreshOffline")) return ct("offline");
+  return cat.notice === ct("refreshed") ? cat.notice : undefined;
+}
+
 export function catalogueSettingsDetail(cat: CatState, row?: string): ReactNode {
   const status = cat.status;
   const info = status?.data;
@@ -291,10 +299,10 @@ export function catalogueSettingsDetail(cat: CatState, row?: string): ReactNode 
         ]}
       />
       <NierOptionList
-        options={[...SETTINGS_ROWS.map((r) => ({ id: r, label: ct(ROW_LABEL[r]), badge: r === "limit" ? limitLabel(info?.downloadLimitMb) : undefined })), ...raRows()]}
+        options={[...SETTINGS_ROWS.map((r) => ({ id: r, label: ct(ROW_LABEL[r]), badge: r === "limit" ? limitLabel(info?.downloadLimitMb) : r === "refresh" ? refreshBadge(cat) : undefined })), ...raRows()]}
         selectedId={row}
       />
-      <Text>{row?.startsWith("ra:") ? ct("raHelp") : row === "limit" ? ct("limitHelp") : (cat.busy ?? cat.notice ?? ct("settingsDesc"))}</Text>
+      <Text>{row?.startsWith("ra:") ? ct("raHelp") : row === "limit" ? ct("limitHelp") : (cat.busy ?? cat.notice ?? ct(row === "refresh" ? "refreshHelp" : "settingsDesc"))}</Text>
     </div>
   );
 }
@@ -318,7 +326,8 @@ export function catalogueSettingsPanel(cat: CatState): PanelDef {
       }
       if (cat.busy) return;
       playSfx("confirm");
-      if (row === "server") {
+      if (row === "refresh") void refreshAll();
+      else if (row === "server") {
         void promptText(ct("serverPrompt"), ct("serverLabel"), cat.status?.data?.serverUrl ?? "https://").then((url) => {
           if (url) void configure(url, "");
         });

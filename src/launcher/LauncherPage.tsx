@@ -937,8 +937,9 @@ function systemView(
         <NierGameDetail
           art={false}
           fields={[
-            { label: t("installedVersion"), value: status?.current ?? "…" },
+            { label: "NieRDeck", value: status?.current ?? "…" },
             { label: t("latestVersion"), value: updates.checking ? t("checking") : (status?.latest ?? "—") },
+            { label: ct("engine"), value: cat.status?.data?.version ?? "—" },
             { label: t("diagShortcuts"), value: diagnostic.shortcuts },
             { label: "Audio Loader", value: sfxSetup.loaderInstalled ? t("yes") : t("no") },
             { label: t("sfxShort"), value: media?.sfxPack ?? t("no") },

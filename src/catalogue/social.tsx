@@ -12,7 +12,7 @@ import { playSfx } from "../launcher/audio";
 import type { PanelDef, TabView } from "../launcher/tabView";
 import { locale } from "../launcher/i18n";
 import { ct } from "./i18n";
-import { catalogueState, notifyCatalogue, type CliResult } from "./store";
+import { catalogueState, clearCache, notifyCatalogue, onRefresh, type CliResult } from "./store";
 
 declare const SteamClient: any;
 
@@ -370,6 +370,14 @@ export function newVersion(): boolean {
   const v = catalogueState().status?.data?.version;
   return !!v && seenVersion() !== v;
 }
+
+onRefresh(() => {
+  for (const [id, url] of Object.entries(avatars)) if (url === null) delete avatars[Number(id)];
+  friendsAt = 0;
+  clearCache(profiles);
+  ranking = undefined;
+  notes = undefined;
+});
 
 async function loadNotes(current: string) {
   notes = "loading";

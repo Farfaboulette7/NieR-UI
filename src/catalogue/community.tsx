@@ -14,7 +14,7 @@ import type { PanelDef, TabView } from "../launcher/tabView";
 import { locale } from "../launcher/i18n";
 import { ct, type CatKey } from "./i18n";
 import { promptText } from "./prompt";
-import { catalogueState, loadConsoles, notifyCatalogue, type CliResult } from "./store";
+import { catalogueState, clearCache, loadConsoles, notifyCatalogue, onRefresh, type CliResult } from "./store";
 import { activateRequestRow, adjustRequest, requestAdjustable, requestDetail, requestRows } from "./extras";
 
 const call = callable<[args: (string | number)[]], CliResult<any>>("catalogue_call");
@@ -570,6 +570,13 @@ interface GameRequest {
 }
 
 let myRequests: GameRequest[] | "loading" | { error: string } | undefined;
+
+onRefresh(() => {
+  clearCache(reviews); // l'avis en cours d'écriture reste
+  clearCache(gameReports);
+  myReports = undefined;
+  myRequests = undefined;
+});
 
 async function loadMyRequests() {
   myRequests = "loading";

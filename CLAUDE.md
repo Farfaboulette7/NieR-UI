@@ -28,14 +28,16 @@ npm run build         # rollup → dist/
 
 ## Publication
 
-Chaque push sur `main` lance `.github/workflows/release.yml`. La version suit celle de FarfaLauncher :
-celle de `package.json` (`1.3.4`), puis `1.3.4.1`, `1.3.4.2`… aux push suivants sans nouvelle version du
-launcher. Mettre `package.json` à la version du launcher à chaque version du launcher (`npm version X.Y.Z
---no-git-tag-version`). Le workflow crée le tag `v<version>` et publie `NieRDeck.zip`. L'utilisateur met à jour
-depuis le bouton du panneau d'accès rapide.
-- Préférence de l'utilisateur (2026-11-27) : **pousser NieRDeck seulement avec une version de
-  FarfaLauncher**, `package.json` au même numéro, pour qu'il n'y ait jamais de suffixe `.N`. Entre
-  deux versions : commits en local, essais sur le Deck avec une version d'essai (ci-dessous).
+Chaque push sur `main` lance `.github/workflows/release.yml`. NieRDeck a **son propre
+numéro** depuis le 2026-12-30 (demande de l'utilisateur) : reparti de `1.0.0`, puis `1.0.1`… sans rapport avec
+celui de FarfaLauncher. Toujours nommer le projet avec le numéro : « NieRDeck 1.0.1 », « FarfaLauncher 1.5.7 ».
+Monter `package.json` avant chaque push (`npm version X.Y.Z --no-git-tag-version`), sinon la version prend un
+suffixe `.N`. Le workflow crée le tag `v<version>` et publie `NieRDeck.zip`. L'utilisateur met à jour depuis le
+bouton du panneau d'accès rapide.
+- Les tags `v1.1.2`, `v1.3.3` à `v1.3.9`, `v1.4.x` et `v1.5.x` sont pris par l'ancienne numérotation : ne pas les réutiliser.
+- Un NieRDeck 1.5.6 ou plus ancien ne voit pas `1.0.x` comme une mise à jour : le réinstaller une fois par l'URL.
+- Publier FarfaLauncher d'abord quand NieRDeck a besoin d'un moteur plus récent.
+  Entre deux versions : commits en local, essais sur le Deck avec une version d'essai (ci-dessous).
   Ne jamais pousser ce qui ne compile pas.
 - Après le push, vérifier le run :
   `curl https://api.github.com/repos/Farfaboulette7/NieR-UI/actions/runs?per_page=1`.
@@ -67,8 +69,11 @@ depuis le bouton du panneau d'accès rapide.
   recadrage ni d'écran Admin sur le Deck. Coupe pleine ou en tirets, lettre du rang et photo d'un joueur devant une ligne : `NierMark` et `NierRank` (`NierTrophy.tsx`) ; couleurs `--nier-rank-*` de `tokens.ts`, les mêmes que sur le launcher, seulement une fois le trophée obtenu. X : trier et filtrer (`chooseSort`). Fonctionnement : `docs/trophees.md` de FarfaLauncher.
   `trophyCounts` : compteur « obtenus/total » des jaquettes et du bouton Trophées de la page d'un jeu.
 - Page Contrôles (`gamePage.tsx`, `remap.ts`) : boutons et raccourcis de tous les émulateurs (menu L4,
-  accéléré L5, états de Dolphin sans bouton par défaut). Le moteur lit ces raccourcis sur la manette
+  accéléré L5, états sans bouton par défaut, sauf Switch qui n'en a pas). Le moteur lit ces raccourcis sur la manette
   (`deck_buttons.rs`). Commandes `commandes-regler` et `commandes-portee` : **moteur plus récent que 1.5.4**.
+- Rafraîchir (Réglages → FarfaLauncher) : `refreshAll` de `store.ts`. Un module qui garde des données lues en
+  mémoire donne de quoi les oublier avec `onRefresh`. Serveur perdu : `catalogue.py` le guette et envoie
+  `catalogue_back` à son retour, qui rafraîchit tout seul.
 - `src/index.tsx` : point d'entrée (remplacement de l'accueil et de la page de jeu).
 
 ## Sur le Deck

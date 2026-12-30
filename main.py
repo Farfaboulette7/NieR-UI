@@ -11,7 +11,7 @@ import decky
 
 # Module Catalogue (jeux du serveur RomM de FarfaLauncher), dans son propre fichier.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from catalogue import Catalogue, latest_tag, launcher_notes, run  # noqa: E402
+from catalogue import Catalogue, latest_tag, launcher_notes, run, stop_watch  # noqa: E402
 
 
 def _settings_path() -> str:
@@ -335,6 +335,7 @@ class Plugin:
         task = getattr(self, "_queue_task", None)
         if task is not None:
             task.cancel()
+        stop_watch()
         if _media.server is not None:
             _media.server.close()
             _media.server = None

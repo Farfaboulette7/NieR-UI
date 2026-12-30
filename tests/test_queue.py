@@ -32,5 +32,18 @@ async def main():
     del orph[7]; await cat.pump()
     assert ["installer", 7] not in calls, calls
     assert any(e[0] == "catalogue_done" and e[1][0].get("romId") == 7 and "error" not in e[1][0] for e in decky.events), decky.events
+    # 3) serveur perdu : prévenu une seule fois, à son retour ; rien si le serveur répond déjà
+    c.BACK_EVERY = 0.02
+    answers = ["offline", "offline", True]
+    async def info(args, **kw): return {"data": {"connected": answers.pop(0)}}
+    c.run = info; decky.events.clear()
+    c._note_offline({"error": "server_unreachable"}); c._note_offline({"data": {"offline": True}})
+    await asyncio.wait_for(c._watch, 2)
+    assert [e[0] for e in decky.events] == ["catalogue_back"] and not answers, (decky.events, answers)
+    answers.append(True); decky.events.clear()
+    c._note_offline({"error": "server_unreachable"}); await asyncio.wait_for(c._watch, 2)
+    assert not decky.events, decky.events
+    c._watch = None; c._note_offline({"data": {"connected": True}}); c._note_offline({"error": "cancelled"})
+    assert c._watch is None
     print("OK")
 asyncio.run(main())

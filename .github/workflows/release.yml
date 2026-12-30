@@ -32,9 +32,8 @@ jobs:
       - name: Tester la file des téléchargements
         run: python3 tests/test_queue.py
 
-      # Version de FarfaLauncher (package.json) : NieRDeck suit le numéro du launcher. Un autre
-      # push sans nouvelle version du launcher donne X.Y.Z.1, X.Y.Z.2... Affichée dans Decky et
-      # comparée par le bouton « Mettre à jour ».
+      # Version de NieRDeck (package.json), sans rapport avec celle de FarfaLauncher. Un push sans
+      # nouveau numéro donne X.Y.Z.1, X.Y.Z.2... Affichée dans Decky et comparée par « Mettre à jour ».
       - name: Fixer la version
         id: version
         run: |
