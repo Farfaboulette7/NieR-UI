@@ -9,7 +9,7 @@ import { playSfx } from "../launcher/audio";
 import { locale } from "../launcher/i18n";
 import type { PanelDef } from "../launcher/tabView";
 import { ct } from "./i18n";
-import { proposable, propose, shotWaiting } from "./trophies";
+import { propose, shotWaiting, whyNotPropose } from "./trophies";
 import { catalogueState, clearCache, formatDate, imageUrl, notifyCatalogue, onRefresh, type CliResult } from "./store";
 
 const call = callable<[args: (string | number)[]], CliResult<any>>("catalogue_call");
@@ -52,7 +52,11 @@ async function load(romId: number) {
     notifyCatalogue();
   }
   const r = await call(["captures", romId]);
+  const open = openShot(romId)?.shot;
   galleries[romId] = r.data ? { ...before, ...r.data, busy: false } : { error: r.message || r.error || "?" };
+  // Partie sur le serveur pour un trophée : la capture agrandie a changé d'identifiant, pas de date.
+  const moved = open && !openShot(romId) && galleryOf(romId)?.shots.find((s) => s.mine && s.date === open.date);
+  if (moved) viewed = { ...viewed, key: keyOf(moved) };
   notifyCatalogue();
 }
 
@@ -91,8 +95,7 @@ export function screenshotRows(romId: number): NierOption[] {
   const o = openShot(romId);
   if (o) {
     const rows: NierOption[] = [{ id: "close", label: ct("scrAll") }];
-    if (o.shot.mine && proposable(romId)) rows.push({ id: "propose", label: ct("trPropose") });
-    if (o.shot.mine) rows.push({ id: "delete", label: ct("scrDelete") });
+    if (o.shot.mine) rows.push({ id: "propose", label: ct("trPropose") }, { id: "delete", label: ct("scrDelete") });
     return rows;
   }
   const g = galleryOf(romId);
@@ -163,7 +166,7 @@ function shotDetail(romId: number, shot: Shot, act: (row: string) => void, row?:
             ]}
           />
           <NierOptionList options={screenshotRows(romId)} selectedId={row} onActivate={act} />
-          {row === "propose" && shot.file && <p className="nier-game-about">{ct("scrProposeBody")}</p>}
+          {row === "propose" && <p className="nier-game-about">{whyNotPropose(romId) ?? (shot.file ? ct("scrProposeBody") : "")}</p>}
         </>
       }
     />
@@ -204,8 +207,13 @@ export function activateScreenshotRow(romId: number, name: string, row: string) 
     playSfx("open");
     return view(romId, row, true);
   }
+  if (row === "propose") {
+    const why = whyNotPropose(romId);
+    playSfx(why ? "unfocus" : "confirm");
+    if (why) return void toaster.toast({ title: ct("trPropose"), body: why });
+    return void propose(romId, shot).then(() => load(romId));
+  }
   playSfx("confirm");
-  if (row === "propose") return void propose(romId, shot);
   showModal(
     <ConfirmModal
       strTitle={ct("scrDelete")}

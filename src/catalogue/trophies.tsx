@@ -456,21 +456,25 @@ async function ask(v: View, t: Trophy) {
   if (shot) await send(t, step, shot);
 }
 
-/** Trophées pour lesquels une capture de ce jeu peut être proposée. */
 /** Capture d'une demande pas encore partie. */
 export const shotWaiting = (file: string) => !!viewData()?.waiting.some((w) => !w.error && w.steps.some((s) => s.file === file));
 
-export function proposable(romId: number): boolean {
+/** Trophées du jeu pour lesquels une capture peut être proposée. */
+const proposable = (v: View, romId: number) => (v.data?.trophies ?? []).filter((t) => t.rom === romId && openSteps(v, t).length > 0);
+
+/** Pourquoi une capture de ce jeu ne peut pas être proposée ; `undefined` : elle peut l'être. */
+export function whyNotPropose(romId: number): string | undefined {
   const v = fresh();
-  return !!v?.data?.trophies.some((t) => t.rom === romId && openSteps(v, t).length > 0);
+  if (!v?.data) return message();
+  if (proposable(v, romId).length) return undefined;
+  return ct(v.data.trophies.some((t) => t.rom === romId && !t.archived) ? "trAllGame" : "trNoneGame");
 }
 
 /** « Proposer pour un trophée », depuis Screenshots : trophée, puis étape. */
 export async function propose(romId: number, shot: Shot) {
   const v = viewData();
   if (!v?.data || sending) return;
-  const trophies = v.data.trophies.filter((t) => t.rom === romId && openSteps(v, t).length > 0);
-  const t = await pick(ct("trPropose"), trophies.map((x) => ({ label: x.title, value: x })), true);
+  const t = await pick(ct("trPropose"), proposable(v, romId).map((x) => ({ label: x.title, value: x })), true);
   if (!t) return;
   const step = await pick(t.title, openSteps(v, t).map((s) => ({ label: myStep(v, t, s.id).pending ? ct("trReplace", { step: s.text || t.title }) : s.text || t.title, value: s.id })), t.steps.length > 1);
   if (step) await send(t, step, shot);
