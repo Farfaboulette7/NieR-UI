@@ -45,5 +45,28 @@ async def main():
     assert not decky.events, decky.events
     c._watch = None; c._note_offline({"data": {"connected": True}}); c._note_offline({"error": "cancelled"})
     assert c._watch is None
+    # 4) vidéos des trophées : un seul envoi à la fois, arrêté pendant une partie, puis repris
+    import json
+    folder = os.path.join(decky.DECKY_USER_HOME, ".config", "farfalauncherdeck"); os.makedirs(folder, exist_ok=True)
+    def waiting(*errors):
+        with open(os.path.join(folder, "videos-trophees.json"), "w") as f: json.dump([{"error": e} for e in errors], f)
+    class Proc:
+        returncode = None
+        def terminate(self): self.returncode = -15
+    procs = []; games = {}
+    c._engines = lambda command: dict(games)
+    async def upload(args, on_proc=None, **kw):
+        assert args == ["trophee-videos-envoyer"]
+        procs.append(Proc()); on_proc(procs[-1])
+        while procs[-1].returncode is None: await asyncio.sleep(0.01)
+        return {}
+    c.run = upload
+    waiting("refusée"); cat.pump_videos(); await asyncio.sleep(0.03); assert not procs
+    waiting("refusée", None); cat.pump_videos(); cat.pump_videos(); await asyncio.sleep(0.03); cat.pump_videos(); assert len(procs) == 1
+    games[5] = 123; cat.pump_videos(); await asyncio.sleep(0.03); assert procs[0].returncode == -15 and cat._video_proc is None
+    cat._video_at = 0; cat.pump_videos(); await asyncio.sleep(0.03); assert len(procs) == 1, "pendant une partie"
+    games.clear(); cat.pump_videos(); await asyncio.sleep(0.03); assert len(procs) == 2
+    procs[1].returncode = 0; await asyncio.sleep(0.03)
+    cat.pump_videos(); await asyncio.sleep(0.03); assert len(procs) == 2, "attend avant de réessayer"
     print("OK")
 asyncio.run(main())

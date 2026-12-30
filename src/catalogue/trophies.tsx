@@ -1,8 +1,8 @@
 // Onglet Trophées (TrophiesTab.tsx du launcher) : les défis des joueurs, avec la photo du moment.
 // Rien à voir avec les succès RetroAchievements (page « Succès »). Demander une validation se fait
 // sans clavier : étape, puis capture. Le recadrage de la photo et la gestion se font sur PC.
-import { callable, toaster } from "@decky/api";
-import { DialogButton, Focusable, ModalRoot, NavEntryPositionPreferences, showModal } from "@decky/ui";
+import { callable, FileSelectionType, openFilePicker, toaster } from "@decky/api";
+import { DialogButton, Focusable, ModalRoot, NavEntryPositionPreferences, Navigation, showModal } from "@decky/ui";
 import type { ReactNode } from "react";
 import { NierGameDetail, NierOptionList, NierRank, NierTrophy, type NierField, type NierMenuItem, type NierOption, type NierRankId } from "../nier-ui";
 import { playSfx } from "../launcher/audio";
@@ -45,6 +45,9 @@ interface Trophy {
 
 interface Asked {
   shot: number | null;
+  /** Vidéo YouTube ; `videoComing` : encore en route. */
+  video?: string;
+  videoComing?: boolean;
   message?: string;
   by?: number;
   decidedAt?: number;
@@ -61,7 +64,7 @@ interface Obtained {
   account: number;
   at: number;
   display: { step: string } | null;
-  steps: { step: string; at: number; shot: number | null }[];
+  steps: { step: string; at: number; shot: number | null; video?: string }[];
 }
 
 /** Trophée proposé, ou modification d'un des siens (`trophy`). Une seule étape sans texte : pas d'étapes. */
@@ -98,10 +101,14 @@ interface Review {
   comment: string;
   sentAt: number;
   at: number | null;
+  video?: string;
+  videoComing?: boolean;
 }
 
 interface View {
   data: {
+    /** Le serveur accepte les vidéos ; absent d'un ancien gestionnaire. */
+    videos?: boolean;
     me: number;
     trophies: Trophy[];
     obtained: Obtained[];
@@ -120,6 +127,8 @@ interface View {
   offline: boolean;
   waiting: { key: string; trophy: string; steps: { step: string; shot: number | null; file: string | null }[]; error: string | null }[];
   waitingProposals: (Draft & { rom: number; error: string | null })[];
+  /** Mes vidéos en route vers YouTube ; absent d'un ancien moteur. */
+  videos?: { key: string; trophy: string; size: number; sent: number; error: string | null }[];
   server: string;
 }
 
@@ -290,6 +299,9 @@ function badgeOf(v: View, t: Trophy): string | undefined {
 /** Son auteur (un joueur) le modifie et l'archive ; un administrateur le fait sur PC. */
 const owned = (v: View, t: Trophy) => !!v.data?.proposals && !v.data.admin && v.data.created.includes(t.id);
 
+/** La ligne s'ouvre sur une photo et une vidéo. */
+const withVideo = (badge: string, video: boolean) => (video ? `${badge}, ${ct("trVideoBadge")}` : badge);
+
 /** Lignes d'un trophée : demander, mes étapes, ceux qui l'ont, puis le modifier. */
 function rowsOf(v: View, t: Trophy): NierOption[] {
   const rows: NierOption[] = [];
@@ -297,12 +309,17 @@ function rowsOf(v: View, t: Trophy): NierOption[] {
   if (sending) rows.push({ id: "ask", label: ct("sending") });
   else if (obtained || openSteps(v, t).length) rows.push({ id: "ask", label: ct(obtained ? "trNewPhoto" : "trAsk") });
   for (const w of v.waiting) if (w.trophy === t.id && w.error) rows.push({ id: `forget:${w.key}`, label: ct("trForget"), badge: ct("trNotSent") });
+  for (const u of v.videos ?? []) {
+    if (u.trophy !== t.id) continue;
+    if (u.error) rows.push({ id: `vretry:${u.key}`, label: ct("trVideoRetry") });
+    rows.push({ id: `vforget:${u.key}`, label: ct("trVideoForget"), badge: u.error ? ct("trVideoStopped") : `${u.size ? Math.floor((u.sent / u.size) * 100) : 0} %` });
+  }
   for (const s of t.steps) {
     const m = myStep(v, t, s.id);
-    const badge = m.pending ? ct("trPending") : m.refused ? ct("trRefused") : m.valid ? day(m.valid.at) : undefined;
+    const badge = m.pending ? ct("trPending") : m.refused ? ct("trRefused") : m.valid ? withVideo(day(m.valid.at), !!m.valid.video) : undefined;
     if (t.steps.length > 1 || badge) rows.push({ id: `step:${s.id}`, label: s.text || nameOf(v, v.data!.me), badge, active: !!m.valid });
   }
-  for (const o of v.data?.obtained ?? []) if (o.trophy === t.id && o.account !== v.data?.me) rows.push({ id: `by:${o.account}`, label: nameOf(v, o.account), badge: day(o.at), face: faceOf(v, o.account) });
+  for (const o of v.data?.obtained ?? []) if (o.trophy === t.id && o.account !== v.data?.me) rows.push({ id: `by:${o.account}`, label: nameOf(v, o.account), badge: withVideo(day(o.at), o.steps.some((s) => s.video)), face: faceOf(v, o.account) });
   const edit = myProposals(v).find((p) => p.trophy === t.id);
   if (owned(v, t) && !t.archived) rows.push({ id: "edit", label: ct("trEdit"), badge: edit && proposalBadge(edit) });
   if (owned(v, t) && (!t.archived || t.archivedBy !== "admin")) rows.push({ id: "archive", label: ct(t.archived ? "trRestore" : "trArchive") });
@@ -332,6 +349,17 @@ function photoOf(v: View, t: Trophy, row?: string) {
   return { theirs, url: step?.pending && step.file ? `capture:${step.file}` : shotUrl(v, asked ? asked.shot : framed(theirs)) };
 }
 
+/** Vidéos d'une ligne : celle de l'étape, ou toutes celles du joueur pour ce trophée. */
+function videosOf(v: View, t: Trophy, row: string): { label: string; id: string }[] {
+  if (row.startsWith("step:")) {
+    const m = myStep(v, t, row.slice(5));
+    const id = m.pending ? m.pending.video : m.valid?.video;
+    return id ? [{ label: ct("trVideo"), id }] : [];
+  }
+  const steps = photoOf(v, t, row).theirs?.steps ?? [];
+  return steps.flatMap((s) => (s.video ? [{ label: [ct("trVideo"), stepName(t, s.step)].filter(Boolean).join(" : "), id: s.video }] : []));
+}
+
 /** Tout ce qui se lit est avant les boutons : dessous, une longue liste de joueurs le ferait sortir de l'écran.
  *  `shown` : ligne dont la photo s'affiche tant que la liste n'a pas la main. */
 function trophyDetail(v: View, t: Trophy, row?: string, shown = row): ReactNode {
@@ -349,7 +377,7 @@ function trophyDetail(v: View, t: Trophy, row?: string, shown = row): ReactNode 
     const text = m.refused ? answered(v, m.refused, false) : m.valid ? answered(v, m.valid, true) : "";
     return text ? [{ row: `step:${s.id}`, text }] : [];
   });
-  const news = [error ?? "", v.offline ? ct("trOffline") : ""].filter(Boolean);
+  const news = [error ?? "", ...(v.videos ?? []).filter((u) => u.trophy === t.id).map((u) => u.error ?? ct("trVideoSending")), v.offline ? ct("trOffline") : ""].filter(Boolean);
   return (
     <NierGameDetail
       trophy={theirs ? "won" : "open"}
@@ -430,15 +458,34 @@ function Picture({ url, height }: { url: string; height: number }) {
   return src ? <img src={src} alt="" style={{ display: "block", maxWidth: "100%", maxHeight: height, margin: "0 auto 6px" }} /> : null;
 }
 
-/** Une photo en grand. */
-const showPhoto = (title: string, url: string | null) => pick(title, [{ label: ct("manualClose"), value: true, url: url ?? undefined, big: true }], true);
+/** Vidéo lue par YouTube, dans le navigateur de Steam. */
+const watch = (id: string) => /^[\w-]{11}$/.test(id) && Navigation.NavigateToExternalWeb(`https://www.youtube.com/watch?v=${id}`);
+
+/** Une photo en grand, et ses vidéos. */
+async function showPhoto(title: string, url: string | null, videos: { label: string; id: string }[] = []) {
+  const id = await pick(title, [{ label: ct("manualClose"), value: "", url: url ?? undefined, big: true }, ...videos.map((x) => ({ label: x.label, value: x.id, focused: x === videos[0] }))], true);
+  if (id) watch(id);
+}
+
+const VIDEO_FILES = ["mp4", "mkv", "webm", "mov", "m4v", "avi", "wmv", "flv"];
+
+/** Vidéo facultative d'une demande. `undefined` : demande annulée. */
+async function pickVideo(v: View): Promise<string | null | undefined> {
+  if (!v.data?.videos) return null;
+  const add = await pick(ct("trVideoAsk"), [{ label: ct("trVideoNo"), value: false, focused: true }, { label: ct("trVideoYes"), value: true }], true, ct("trVideoNote"));
+  if (!add) return add === null ? undefined : null;
+  // Fermé sans choisir : on s'arrête là, rien n'est envoyé sans la vidéo voulue.
+  return openFilePicker(FileSelectionType.FILE, "/home/deck", true, true, undefined, VIDEO_FILES).then((f) => f.realpath || f.path, () => undefined);
+}
 
 /** Dit si c'est parti, gardé pour plus tard (`kept`) ou refusé. */
 const told = (title: string, kept?: { error: string | null }) => toaster.toast({ title, body: kept?.error ? ct("error", { error: kept.error }) : ct(kept ? "trKept" : "trSent") });
 
-async function send(t: Trophy, step: string, shot: Shot) {
+async function send(v: View, t: Trophy, step: string, shot: Shot) {
+  const video = await pickVideo(v);
+  if (video === undefined) return;
   const date = Math.floor(new Date(shot.date).getTime() / 1000);
-  const steps = [{ step, shot: shot.id, file: shot.id ? null : shot.file, date, comment: "" }];
+  const steps = [{ step, shot: shot.id, file: shot.id ? null : shot.file, video, date, comment: "" }];
   const r = await run(t.title, ["trophee-demander"], { trophy: t.id, steps });
   if (!r.error) told(t.title, viewData()?.waiting.find((w) => w.trophy === t.id));
 }
@@ -453,7 +500,7 @@ async function ask(v: View, t: Trophy) {
   if (!shots.length) return void toaster.toast({ title: t.title, body: r.error ? ct("error", { error: errorText(r) }) : ct("trNoShot") });
   // shortcut: les 20 dernières captures, à paginer si un joueur en cherche une plus ancienne.
   const shot = await pick(ct("trPickShot"), shots.slice(0, 20).map((s) => ({ label: formatDate(s.date), value: s, url: `${s.url}#mini` })), true);
-  if (shot) await send(t, step, shot);
+  if (shot) await send(v, t, step, shot);
 }
 
 /** Capture d'une demande pas encore partie. */
@@ -477,7 +524,7 @@ export async function propose(romId: number, shot: Shot) {
   const t = await pick(ct("trPropose"), proposable(v, romId).map((x) => ({ label: x.title, value: x })), true);
   if (!t) return;
   const step = await pick(t.title, openSteps(v, t).map((s) => ({ label: myStep(v, t, s.id).pending ? ct("trReplace", { step: s.text || t.title }) : s.text || t.title, value: s.id })), t.steps.length > 1);
-  if (step) await send(t, step, shot);
+  if (step) await send(v, t, step, shot);
 }
 
 // ───────────── Proposer un trophée ─────────────
@@ -622,6 +669,7 @@ const reviewRows = (r: Review): NierOption[] =>
         { id: "refuse", label: ct("trRefuse") },
         { id: "message", label: ct("trMessage"), badge: messages[r.key ?? ""] ? "✓" : undefined },
         { id: "photo", label: ct("trBig") },
+        ...(r.video ? [{ id: "video", label: ct("trVideo") }] : []),
       ];
 
 function reviewDetail(v: View, r: Review, row?: string): ReactNode {
@@ -642,6 +690,7 @@ function reviewDetail(v: View, r: Review, row?: string): ReactNode {
                 [ct("trWonOn", { name: nameOf(v, r.account), date: day(r.at ?? r.date) }), t.game, step].filter(Boolean).join(". "),
                 r.comment && ct("trComment", { text: r.comment }),
                 r.at !== null ? ct("trPhotoOnly") : "",
+                r.videoComing ? ct("trVideoComing") : "",
                 (t.updatedAt ?? 0) > r.sentAt ? ct("trChanged") : "",
                 v.offline ? ct("trNeedServer") : "",
               ]}
@@ -663,6 +712,10 @@ async function activateReview(r: Review, row: string) {
   if (row === "photo") {
     playSfx("confirm");
     return void showPhoto(t.title, shotUrl(v, r.shot));
+  }
+  if (row === "video") {
+    playSfx("confirm");
+    return void watch(r.video ?? "");
   }
   if (row === "message") {
     playSfx("confirm");
@@ -734,6 +787,15 @@ async function activate(t: Trophy, row: string) {
     playSfx("confirm");
     return void call(["trophee-oublier", row.slice(7)]).then(load);
   }
+  if (row.startsWith("vretry:") || row.startsWith("vforget:")) {
+    playSfx("confirm");
+    const [what, key] = row.split(":");
+    const sure = what === "vretry" || (await pick(t.title, [{ label: ct("trVideoForget"), value: true }], true, ct("trVideoForgetNote")));
+    return void (sure && call([what === "vretry" ? "trophee-video-reessayer" : "trophee-video-oublier", key]).then((r) => {
+      if (r.error) toaster.toast({ title: t.title, body: ct("error", { error: errorText(r) }) });
+      return load();
+    }));
+  }
   if (row === "archive") {
     playSfx("confirm");
     const to = t.archived ? "non" : "oui";
@@ -748,7 +810,7 @@ async function activate(t: Trophy, row: string) {
   const { url } = photoOf(v, t, row);
   if (url) {
     playSfx("confirm");
-    return void showPhoto(row.startsWith("by:") ? `${t.title}, ${nameOf(v, Number(row.slice(3)))}` : t.title, url);
+    return void showPhoto(row.startsWith("by:") ? `${t.title}, ${nameOf(v, Number(row.slice(3)))}` : t.title, url, videosOf(v, t, row));
   }
   playSfx("unfocus");
 }

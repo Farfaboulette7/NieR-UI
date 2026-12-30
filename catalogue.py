@@ -20,6 +20,7 @@ import shutil
 import signal
 import stat
 import tempfile
+import time
 
 import decky
 
@@ -31,7 +32,7 @@ READ_COMMANDS = {"info", "consoles", "jeux", "recherche", "installes", "jeu", "e
                  "rapport-fichiers", "mes-rapports", "support", "avis", "captures", "trophees", "signalements", "mes-demandes",
                  "amis", "stats", "classement"}
 WRITE_COMMANDS = {"desinstaller", "choisir", "programme", "deconnexion", "utiliser", "langue", "restaurer", "veille", "favori",
-                  "plantage", "avis-supprimer", "captures-importer", "capture-supprimer", "trophee-oublier", "trophee-retirer", "trophee-archiver", "presence", "presence-quitter", "hors-ligne", "stats-masquees", "commandes-portee"}
+                  "plantage", "avis-supprimer", "captures-importer", "capture-supprimer", "trophee-oublier", "trophee-video-reessayer", "trophee-video-oublier", "trophee-retirer", "trophee-archiver", "presence", "presence-quitter", "hors-ligne", "stats-masquees", "commandes-portee"}
 # Commandes qui reçoivent un texte saisi par le joueur sur leur entrée standard.
 TEXT_COMMANDS = {"commandes-regler", "signaler", "repondre-rapport", "avis-publier", "rapports-vus", "demander", "trophee-demander", "trophee-proposer", "trophee-creer", "trophee-decider"}
 TIMEOUT = 180
@@ -168,6 +169,9 @@ class Catalogue:
         self._load_queue()
         # Processus de chaque installation en cours (pour l'annuler).
         self._procs: dict = {}
+        # Envoi des vidéos de trophées : processus, et heure du prochain essai.
+        self._video_proc = None
+        self._video_at = 0.0
         # Livret → forme de ses pages (lue une fois par pdfinfo).
         self._pdf_shapes: dict = {}
         # (jeu, n° du livret) → réponse de `livret` (chemin du PDF en cache).
@@ -294,6 +298,39 @@ class Catalogue:
 
         self._installs[rom_id] = asyncio.get_running_loop().create_task(job())
         await self._changed()
+
+    def _videos_waiting(self) -> bool:
+        try:
+            with open(os.path.join(decky.DECKY_USER_HOME, ".config", "farfalauncherdeck", "videos-trophees.json"), encoding="utf-8") as f:
+                return any(not v.get("error") for v in json.load(f))
+        except (OSError, ValueError):
+            return False
+
+    def stop_videos(self):
+        """NieRDeck se ferme : sans lui, l'envoi ne s'arrêterait plus pour une partie."""
+        if self._video_proc is not None and self._video_proc.returncode is None:
+            self._video_proc.terminate()
+
+    def pump_videos(self):
+        """Envoie les vidéos des trophées à part (des heures parfois) ; en pause pendant une partie.
+        Arrêté n'importe quand, le moteur reprend ensuite où YouTube en était."""
+        playing = bool(_engines("jouer"))
+        if self._video_proc is not None:
+            if playing:
+                self.stop_videos()
+            return
+        if playing or time.monotonic() < self._video_at or not self._videos_waiting():
+            return
+
+        async def job():
+            try:
+                await run(["trophee-videos-envoyer"], timeout=48 * 3600, on_proc=lambda p: setattr(self, "_video_proc", p))
+            finally:
+                self._video_proc = None
+                self._video_at = time.monotonic() + 120
+
+        self._video_at = float("inf")  # jusqu'à la fin de celui-ci
+        self._video_job = asyncio.get_running_loop().create_task(job())
 
     async def _finish_orphans(self):
         """Installations lancées avant un redémarrage du plugin et terminées depuis : elles
@@ -585,8 +622,13 @@ class Catalogue:
 
 
 def _orphan_installs() -> dict:
-    """Moteurs `installer <id>` en cours, lus dans /proc : {id du jeu: pid}. Ils survivent à un
-    redémarrage du plugin (mise à jour), qui perd alors leur trace."""
+    """Moteurs `installer <id>` en cours. Ils survivent à un redémarrage du plugin (mise à jour), qui
+    perd alors leur trace."""
+    return _engines("installer")
+
+
+def _engines(command: str) -> dict:
+    """Moteurs `<command> <id>` en cours, lus dans /proc : {id du jeu: pid}."""
     found = {}
     exe = cli_path()
     try:
@@ -599,7 +641,7 @@ def _orphan_installs() -> dict:
                 args = f.read().split(b"\0")
         except OSError:
             continue
-        if len(args) >= 3 and args[0].decode("utf-8", "replace") == exe and args[1] == b"installer":
+        if len(args) >= 3 and args[0].decode("utf-8", "replace") == exe and args[1] == command.encode():
             try:
                 found[int(args[2])] = int(pid)
             except ValueError:
@@ -648,7 +690,6 @@ def _html_lines(content: str) -> list:
 async def launcher_notes(current: str, limit: int = 5) -> list:
     """Notes des dernières versions stables du launcher (jusqu'à `current`), lues dans le flux
     Atom des releases (pas l'API de GitHub, limitée). Gardées une heure."""
-    import time
     cached = _NOTES_CACHE.get("feed")
     if not cached or time.time() - cached[0] > 3600:
         raw = await _curl(["-fsSL", f"https://github.com/{LAUNCHER_REPO}/releases.atom"])

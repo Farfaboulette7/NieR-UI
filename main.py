@@ -326,6 +326,7 @@ class Plugin:
             while True:
                 try:
                     await _catalogue.pump()
+                    _catalogue.pump_videos()
                 except Exception as e:
                     decky.logger.warning(f"file des téléchargements : {e}")
                 await asyncio.sleep(10)
@@ -335,6 +336,7 @@ class Plugin:
         task = getattr(self, "_queue_task", None)
         if task is not None:
             task.cancel()
+        _catalogue.stop_videos()
         stop_watch()
         if _media.server is not None:
             _media.server.close()
